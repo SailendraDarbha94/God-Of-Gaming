@@ -19,6 +19,8 @@ export const copy = {
   resendCode: 'Resend code',
   changeNumber: 'Change number',
   codeResent: 'We sent a new code.',
+  terms: 'Partner terms',
+  privacy: 'Privacy',
   sampleHint: `Sample data: any number works, with the code ${FIXTURE_OTP}.`,
   invalidPhone: 'Enter a ten-digit Indian mobile number.',
   incompleteCode: 'Enter all six digits of the code.',

@@ -78,7 +78,7 @@ export function Dropdown({ label, ariaLabel, align = 'left', className = '', chi
       {isOpen ? (
         <div
           id={panelId}
-          className={`border-border bg-surface-2 absolute top-full z-10 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-lg border p-2 shadow-xl ${
+          className={`border-border bg-surface-2 absolute top-full z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-lg border p-2 shadow-xl ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >

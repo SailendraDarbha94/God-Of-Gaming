@@ -8,6 +8,7 @@ const REFUSALS: Readonly<Partial<Record<PartnerErrorCode, string>>> = {
   forbidden: "Your role can't do this. Ask an owner.",
   not_found: 'This is no longer there. Someone may have removed it.',
   invalid_input: 'Something here is not allowed. Check it and try again.',
+  invalid_state: 'This has changed in the meantime. Look at it again, then try once more.',
   last_owner: 'Add another owner first.',
 };
 

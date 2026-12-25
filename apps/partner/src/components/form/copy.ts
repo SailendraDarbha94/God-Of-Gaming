@@ -5,5 +5,5 @@ export const copy = {
   saving: 'Saving…',
   saved: 'Saved.',
   notSavedYet: 'Not saved yet.',
-  keep: 'Keep it',
+  cancel: 'Cancel',
 } as const;

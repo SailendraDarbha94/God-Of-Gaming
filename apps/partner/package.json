@@ -14,6 +14,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "e2e": "playwright test",
     "check:gate": "bash scripts/check-build-gate.sh",
     "clean": "rm -rf .next"
   },
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@gog/eslint-config": "workspace:*",
     "@gog/tsconfig": "workspace:*",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

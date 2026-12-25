@@ -25,7 +25,7 @@ function Header() {
         </p>
         {state.status === 'signed_in' ? (
           <>
-            <AccountMenu phone={state.session.phone} />
+            <AccountMenu session={state.session} />
             <CafeSwitcher />
           </>
         ) : null}

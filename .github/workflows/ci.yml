@@ -64,6 +64,13 @@ jobs:
         env:
           NEXT_PUBLIC_GOG_DATA_SOURCE: fixtures
 
+      # Playwright (Chromium) over the build above, on sample data, so it needs no backend. It comes
+      # before the refused builds below, which share the app's .next folder.
+      - name: Partner app end to end
+        run: |
+          pnpm --filter @gog/partner exec playwright install --with-deps chromium
+          pnpm --filter @gog/partner e2e --forbid-only
+
       # The gate in apps/partner/next.config.ts throws while the config loads, before anything is
       # bundled (docs/spec/09-partner-app.md). Each of these two steps passes only when the build
       # fails with that rule's own message, so an unrelated failure cannot pass for the gate, and

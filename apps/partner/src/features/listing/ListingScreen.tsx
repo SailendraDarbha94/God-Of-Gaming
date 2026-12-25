@@ -3,29 +3,13 @@
 import type { PartnerCafe } from '@gog/domain';
 
 import { CafeScreen } from '@/features/cafes/CafeScreen';
+import { PublicPageLink } from '@/features/cafes/PublicPageLink';
 import { DetailsSummary, HoursSummary, Panel } from '@/features/cafes/summaries';
-import { env } from '@/lib/env';
 
 import { copy } from './copy';
 import { DetailsForm } from './DetailsForm';
 import { GamesPicker, GamesSummary } from './GamesPicker';
 import { HoursForm } from './HoursForm';
-
-function PublicPageLink({ cafe }: { cafe: PartnerCafe }) {
-  if (cafe.status !== 'live' || env.websiteUrl === null) {
-    return null;
-  }
-  return (
-    <a
-      href={`${env.websiteUrl}/cafes/${cafe.slug}`}
-      target="_blank"
-      rel="noreferrer"
-      className="text-link text-sm"
-    >
-      {copy.viewPublicPage}
-    </a>
-  );
-}
 
 function Listing({ cafe }: { cafe: PartnerCafe }) {
   const canEdit = cafe.role !== 'staff';

@@ -2,6 +2,20 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Iteration 2, M2: team, preview and publishing in the partner app
+
+The last of M2's six parts: a cafe goes from a draft to listed, with its owner's agreement, in the partner app alone.
+
+- `apps/partner/src/features/team/` — members and pending invitations, an invite form, changing a role, removing and revoking; `LeaveCafe` in the account menu.
+- `src/features/preview/` — the listing as players see it, what is still missing with links to where it is put right, the owner's acceptance of the terms, Publish, Hide and List again.
+- `src/app/terms/`, `src/app/privacy/`, `src/components/LegalPage.tsx` — the draft partner terms, on the points of open decision 10, and the draft notice for owners and staff (ADR 0017). Neither is counsel's text, and the legal entity is a placeholder (open decision 16).
+- `apps/partner/e2e/`, `playwright.config.ts`, `.github/workflows/ci.yml` — the operator's flow as an end-to-end test, run by CI after the fixtures build. `@playwright/test` is 1.66.1; the plan's 1.65.1 was current on 16 November.
+- `docs/spec/09-partner-app.md`, `README.md` — status, decisions, layout and how to run the tests.
+- Differs from the plan (`iteration-2/05-partner-app.md`): an owner who accepted an earlier version of the terms is asked again; the sign-in page links to both legal pages. The CI step comes before the refused builds, not after them, because they share the `.next` folder.
+- Found on the way: the cafe's navigation bar covered the open account menu on a wide screen; menus now sit above it.
+- Evidence (25 December): the end-to-end tests pass, and two deliberate breakages each fail them; the team, preview, hide and list-again flows as owner, second owner, staff and operator were walked through in Chromium at 360 and 1,366 px, with no horizontal scroll.
+- Not done: the sample photos could not be loaded where this was tested, so the preview's pictures have not been seen; the screens have not run against a Supabase stack or on a real phone.
+
 ## 2026-12-25 — Iteration 2, M2: the listing editor in the partner app
 
 The fifth of M2's six parts: the founder starts a cafe from a phone, and its owner or the founder writes the listing.

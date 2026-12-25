@@ -10,6 +10,8 @@ interface Props {
   /** Says what will happen, and to what. */
   question: string;
   confirmLabel: string;
+  /** What the button that opens the question looks like. */
+  className?: string;
   isPending: boolean;
   onConfirm: () => void;
 }
@@ -20,6 +22,7 @@ export function ConfirmButton({
   name,
   question,
   confirmLabel,
+  className = 'btn btn-secondary',
   isPending,
   onConfirm,
 }: Props) {
@@ -32,7 +35,7 @@ export function ConfirmButton({
         type="button"
         aria-label={name}
         aria-disabled={isPending}
-        className="btn btn-secondary aria-disabled:opacity-60"
+        className={`${className} aria-disabled:opacity-60`}
         onClick={() => {
           if (!isPending) {
             open();
@@ -62,7 +65,7 @@ export function ConfirmButton({
         {confirmLabel}
       </button>
       <button type="button" className="btn btn-secondary" onClick={close}>
-        {copy.keep}
+        {copy.cancel}
       </button>
     </div>
   );
