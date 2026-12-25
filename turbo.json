@@ -55,9 +55,16 @@
     // `expo customize tsconfig.json` (the player's typecheck) and expo-doctor evaluate
     // app.config.ts, which reads these at config time; strict env mode would otherwise hide them.
     // All four are optional with placeholders, so nothing breaks when they are unset.
+    // `outputs` are what it writes besides its verdict: a cached run has to put them back for lint.
     "@gog/player#typecheck": {
       "dependsOn": ["topo"],
-      "env": ["EXPO_PUBLIC_SITE_URL", "IOS_BUNDLE_ID", "ANDROID_PACKAGE", "EAS_PROJECT_ID"]
+      "env": ["EXPO_PUBLIC_SITE_URL", "IOS_BUNDLE_ID", "ANDROID_PACKAGE", "EAS_PROJECT_ID"],
+      "outputs": ["expo-env.d.ts", ".expo/types/**"]
+    },
+    // The typed lint rules need the types that typecheck generates. On a fresh checkout, lint that
+    // got there first saw `process.env` as `any` and failed src/lib/env.ts.
+    "@gog/player#lint": {
+      "dependsOn": ["topo", "typecheck"]
     },
     "@gog/player#doctor": {
       "cache": false,

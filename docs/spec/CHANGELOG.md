@@ -2,6 +2,15 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Two CI failures that came and went
+
+After the pull requests of 25 December were merged, CI failed twice on `main` over code that had just passed. Neither failure came from what was merged; both could hit any push.
+
+- `turbo.json` (`@gog/player#lint`, `@gog/player#typecheck`) — the player's lint waits for its typecheck, and typecheck names the generated types as outputs, so a cached run puts them back. Why: ESLint's typed rules read `expo-env.d.ts`, which is not in git and which only typecheck writes. The two started together, and when lint got there first it read `process.env` as `any` and failed `src/lib/env.ts` with four errors. It also failed for anyone running `pnpm lint` in a fresh clone.
+- `.github/workflows/ci.yml` (`database`) — a first step reserves ports 54320 to 54329. Why: they lie in the range Linux gives to outgoing connections (32768 to 60999), so while the images download one of those connections can hold 54322, and the database cannot start ("address already in use").
+- `docs/spec/07-standards-and-verification.md` (CI) — both.
+- Evidence (25 December, on Linux): in a fresh clone `pnpm turbo run lint` gave the same four errors before and passes after. In a separate network with a range of 14 ports, 14 connections took every port and binding 54322 failed with the same message; with the ports reserved none of them was handed out and the bind worked.
+
 ## 2026-12-25 — "My bookings" goes back to the tabs that are open
 
 Reported in the entry below and fixed at the founder's request.

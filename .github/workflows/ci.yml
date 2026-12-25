@@ -137,6 +137,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # The stack's ports (supabase/config.toml) lie in the range Linux hands to outgoing connections,
+      # so a download still open while the stack started could hold 54322 and stop the database from
+      # starting. Reserved ports are never handed out, and the stack can still ask for them by number.
+      - name: Keep the stack's ports free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - uses: actions/checkout@v7
 
       # Pinned, never `latest`: Supabase CLI v3 (2026-11-02) changes the default target and the
