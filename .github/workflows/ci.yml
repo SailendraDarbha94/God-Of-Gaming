@@ -178,7 +178,7 @@ jobs:
           . /tmp/supabase.env
           set +a
           pnpm --filter @gog/data test --reporter=default --reporter=json --outputFile.json=/tmp/vitest.json
-          for suite in booking/supabase-booking catalog/supabase-catalog partner/supabase-partner; do
+          for suite in auth/supabase-auth booking/supabase-booking catalog/supabase-catalog partner/supabase-partner; do
             jq -e --arg suite "src/$suite.test.ts" \
               '[.testResults[] | select(.name | endswith($suite)) | .assertionResults[] | select(.status == "passed")] | length > 0' \
               /tmp/vitest.json > /dev/null || { echo "::error::$suite ran no tests"; exit 1; }

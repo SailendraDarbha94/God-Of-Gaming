@@ -1,65 +1,99 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
 
-import { copy } from './copy';
+import { env } from '@/lib/env';
+import { isOffline } from '@/lib/errors';
+import { getRepositories } from '@/lib/repositories';
+
+import { CodeForm } from './CodeForm';
+import { copy, signInErrorMessage } from './copy';
+import { PhoneForm } from './PhoneForm';
+
+/** Supabase sends one code per number a minute (docs/spec/09-partner-app.md, Rate limits). */
+const RESEND_AFTER_MS = 60_000;
 
 /**
- * The phone step of sign-in, which does nothing yet. M1 sends the code through the AuthGateway
- * (`toIndianMobileE164`), adds the six-digit code step with "Resend code" after 60 seconds, accepts
- * invitations and redirects (docs/spec/09-partner-app.md, Routes and Data access). The number field
- * has no maxLength, so autofill of a longer form (+91 98…) is not cut.
+ * Sign-in by phone and code. A right code changes the session, and the shell takes it from there: it
+ * leaves this screen for `/` and joins the cafes that invited this number (SessionGate, `useMyCafes`).
  */
 export function SignInScreen() {
-  const phoneId = useId();
-  const hintId = useId();
-  const [phone, setPhone] = useState('');
-  const [status, setStatus] = useState<string | null>(null);
+  /** The number the code went to; `null` on the phone step. */
+  const [phone, setPhone] = useState<string | null>(null);
+  const [resendAtMs, setResendAtMs] = useState(0);
+  const [hasResent, setHasResent] = useState(false);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setStatus(copy.notConnected);
-  }
+  const send = useMutation({
+    mutationFn: (to: string) => getRepositories().auth.signInWithPhone(to),
+    onSuccess: (_result, to) => {
+      setHasResent(phone !== null);
+      setPhone(to);
+      setResendAtMs(Date.now() + RESEND_AFTER_MS);
+    },
+    onError: (error) => {
+      console.error('Could not send the code', error);
+      if (!isOffline(error)) {
+        // A refusal for asking too soon starts the wait again.
+        setResendAtMs(Date.now() + RESEND_AFTER_MS);
+      }
+    },
+  });
+
+  const verify = useMutation({
+    mutationFn: (input: { phone: string; code: string }) =>
+      getRepositories().auth.verifyOtp(input.phone, input.code),
+    onError: (error) => {
+      console.error('Could not verify the code', error);
+    },
+  });
 
   return (
     <div className="mx-auto w-full max-w-sm px-4 py-12">
-      <h1 className="font-display text-2xl font-bold tracking-tight">{copy.title}</h1>
-      <p className="text-muted mt-2">{copy.lead}</p>
-      <form className="mt-8" onSubmit={onSubmit} noValidate>
-        <label htmlFor={phoneId} className="block text-sm font-semibold">
-          {copy.phoneLabel}
-        </label>
-        <div className="mt-2 flex items-stretch gap-2">
-          <span
-            aria-hidden="true"
-            className="border-field-border bg-surface-2 text-muted flex min-h-11 items-center rounded-md border px-3"
-          >
-            {copy.phonePrefix}
-          </span>
-          <input
-            id={phoneId}
-            name="phone"
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel-national"
-            value={phone}
-            onChange={(event) => {
-              setPhone(event.target.value);
-            }}
-            aria-describedby={hintId}
-            className="field"
-          />
-        </div>
-        <p id={hintId} className="text-muted mt-2 text-sm">
-          {copy.phoneHint}
+      {phone === null ? (
+        <PhoneForm
+          isPending={send.isPending}
+          error={send.isError ? signInErrorMessage(send.error, 'send') : null}
+          onSubmit={(to) => {
+            send.mutate(to);
+          }}
+        />
+      ) : (
+        <CodeForm
+          phone={phone}
+          resendAtMs={resendAtMs}
+          // Still signing in after a right code: the shell is about to leave this screen.
+          isVerifying={verify.isPending || verify.isSuccess}
+          isSending={send.isPending}
+          error={
+            verify.isError
+              ? signInErrorMessage(verify.error, 'verify')
+              : send.isError
+                ? signInErrorMessage(send.error, 'send')
+                : null
+          }
+          notice={hasResent ? copy.codeResent : null}
+          onSubmit={(code) => {
+            setHasResent(false);
+            verify.mutate({ phone, code });
+          }}
+          onResend={() => {
+            verify.reset();
+            setHasResent(false);
+            send.mutate(phone);
+          }}
+          onChangeNumber={() => {
+            verify.reset();
+            send.reset();
+            setPhone(null);
+          }}
+        />
+      )}
+      {env.data.source === 'fixtures' ? (
+        <p role="note" className="text-muted mt-6 text-sm">
+          {copy.sampleHint}
         </p>
-        <button type="submit" className="btn btn-primary mt-6 w-full">
-          {copy.sendCode}
-        </button>
-        <p role="status" className="mt-4 min-h-5 text-sm">
-          {status}
-        </p>
-      </form>
+      ) : null}
     </div>
   );
 }

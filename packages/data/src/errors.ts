@@ -7,11 +7,12 @@ import type { PostgrestError } from '@supabase/supabase-js';
  * - `rejected`: PostgREST or Postgres answered a read with an error (a catalog query can only be
  *   rejected by a bug or a configuration change, never by the player);
  * - `invalid_response`: a response did not have the recorded shape;
- * - `auth`: Supabase Auth refused a sign-in step.
+ * - `auth`: Supabase Auth refused a sign-in step;
+ * - `rate_limited`: it refused because too many codes or tries came too soon, so waiting helps.
  *
  * Business failures of the booking flow are `BookingError` from `@gog/domain`.
  */
-export type DataErrorCode = 'transport' | 'rejected' | 'invalid_response' | 'auth';
+export type DataErrorCode = 'transport' | 'rejected' | 'invalid_response' | 'auth' | 'rate_limited';
 
 export class DataError extends Error {
   readonly code: DataErrorCode;
