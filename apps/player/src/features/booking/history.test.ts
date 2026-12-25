@@ -57,6 +57,12 @@ describe('isCancellable', () => {
     expect(isCancellable(booking(), '2026-11-13T07:05:00Z')).toBe(true);
   });
 
+  it('refuses a session from its start, as cancel_booking does', () => {
+    expect(isCancellable(booking(), '2026-11-13T08:29:59.999Z')).toBe(true);
+    expect(isCancellable(booking(), '2026-11-13T08:30:00Z')).toBe(false);
+    expect(isCancellable(booking(), '2026-11-13T09:00:00Z')).toBe(false);
+  });
+
   it('refuses a lapsed hold, an ended session and terminal states', () => {
     expect(isCancellable(LIVE_HOLD, '2026-11-13T07:10:00Z')).toBe(false);
     expect(isCancellable(booking(), '2026-11-13T09:30:00Z')).toBe(false);

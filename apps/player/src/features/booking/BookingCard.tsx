@@ -15,7 +15,7 @@ export interface BookingCardProps {
   /** The instant the list was split at, so badge and actions agree with the sections. */
   now: IsoInstant;
   onPress: () => void;
-  /** Shown only while the session reads live (not lapsed) and has not ended. */
+  /** Shown only while the session reads live (not lapsed) and has not started. */
   onCancel?: () => void;
   cancelling?: boolean;
 }

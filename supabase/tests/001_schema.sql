@@ -1,6 +1,6 @@
 -- 001: the schema exists as docs/spec/03-database.md describes it.
 begin;
-select plan(55);
+select plan(114);
 
 -- Enums
 select has_enum('public', 'station_kind', 'enum station_kind exists');
@@ -8,18 +8,33 @@ select has_enum('public', 'cafe_status', 'enum cafe_status exists');
 select has_enum('public', 'booking_status', 'enum booking_status exists');
 select has_enum('public', 'booking_source', 'enum booking_source exists');
 select has_enum('public', 'cafe_member_role', 'enum cafe_member_role exists');
+select has_enum('public', 'booking_block_kind', 'enum booking_block_kind exists');
 
--- Tables (14)
+-- Tables (19)
 select has_table('public', t, format('table %s exists', t))
 from unnest(array[
   'cities', 'areas', 'cafes', 'cafe_images', 'cafe_hours', 'station_tiers', 'stations',
-  'games', 'cafe_games', 'promotions', 'profiles', 'cafe_members', 'bookings', 'booking_seats'
+  'games', 'cafe_games', 'promotions', 'profiles', 'cafe_members', 'bookings', 'booking_seats',
+  'platform_operators', 'cafe_invites', 'partner_terms_acceptances', 'cafe_closures', 'partner_audit_log'
 ]) as t;
 
 -- Views
 select has_view('public', 'cafe_cards', 'view cafe_cards exists');
 select has_view('public', 'booking_details', 'view booking_details exists');
 select has_view('public', 'my_booking_details', 'view my_booking_details exists');
+select has_view('public', 'partner_booking_details', 'view partner_booking_details exists');
+
+-- A cafe sees its bookings without the player (ADR 0017): no user id, no actor ids.
+select columns_are(
+  'public', 'partner_booking_details',
+  array[
+    'id', 'cafe_id', 'cafe_name', 'tier_id', 'tier_name', 'tier_kind', 'source', 'block_kind', 'note',
+    'status', 'starts_at', 'ends_at', 'seat_count', 'hourly_rate_paise', 'total_paise', 'hold_expires_at',
+    'created_at', 'acknowledged_at', 'checked_in_at', 'closed_at', 'cancel_reason',
+    'no_show_grace_minutes', 'seats'
+  ],
+  'partner_booking_details has the counter''s columns and nothing that says who the player is'
+);
 
 -- Every view in public is security_invoker, so its readers' policies apply. `create or replace view`
 -- replaces a view's options with its own, so a replacement that forgets `with (security_invoker =
@@ -75,7 +90,7 @@ select throws_ok(
 -- Profiles are created by the auth.users trigger
 select has_trigger('auth', 'users', 'on_auth_user_created', 'on_auth_user_created trigger exists');
 
--- Function privileges, the whole matrix (19): Supabase grants every new public function to anon
+-- Function privileges, the whole matrix (37): Supabase grants every new public function to anon
 -- and authenticated by default, so a migration that forgets the revoke would otherwise pass CI.
 select ok(
   has_function_privilege(r, f, 'execute') = expected,
@@ -100,7 +115,25 @@ from (values
   ('anon',          'public.handle_new_user()',                                           false),
   ('authenticated', 'public.handle_new_user()',                                           false),
   ('anon',          'public.set_updated_at()',                                            false),
-  ('authenticated', 'public.set_updated_at()',                                            false)
+  ('authenticated', 'public.set_updated_at()',                                            false),
+  ('anon',          'public.has_phone_number(text)',                                      false),
+  ('authenticated', 'public.has_phone_number(text)',                                      false),
+  ('anon',          'public.is_otp_session()',                                            false),
+  ('authenticated', 'public.is_otp_session()',                                            false),
+  ('anon',          'public.is_platform_operator()',                                      false),
+  ('authenticated', 'public.is_platform_operator()',                                      true),
+  ('anon',          'public.cafe_role(uuid)',                                             false),
+  ('authenticated', 'public.cafe_role(uuid)',                                             false),
+  ('anon',          'public.require_cafe_role(uuid, text[])',                             false),
+  ('authenticated', 'public.require_cafe_role(uuid, text[])',                             false),
+  ('anon',          'public.partner_audit(uuid, text, text, uuid, jsonb)',                false),
+  ('authenticated', 'public.partner_audit(uuid, text, text, uuid, jsonb)',                false),
+  ('anon',          'public.accept_cafe_invites()',                                       false),
+  ('authenticated', 'public.accept_cafe_invites()',                                       true),
+  ('anon',          'public.partner_cafes()',                                             false),
+  ('authenticated', 'public.partner_cafes()',                                             true),
+  ('anon',          'public.partner_cafe(uuid)',                                          false),
+  ('authenticated', 'public.partner_cafe(uuid)',                                          true)
 ) as t(r, f, expected);
 
 -- Table privileges (4): clients write booking rows only through the functions, and RLS never
@@ -172,13 +205,137 @@ select is(
     order by 1
   ),
   array[
+    'accept_cafe_invites()',
     'cancel_booking(uuid)',
     'confirm_booking(uuid)',
     'create_booking(uuid,uuid,timestamp with time zone,integer,integer)',
-    'get_availability(uuid,date,integer,integer)'
+    'get_availability(uuid,date,integer,integer)',
+    'is_platform_operator()',
+    'partner_cafe(uuid)',
+    'partner_cafes()'
   ],
-  'authenticated can execute the booking functions and no other function in public'
+  'authenticated can execute the booking and partner functions and no other function in public'
 );
+
+-- The checks of iteration 2's M1 (docs/spec/03-database.md, Tables), as the table owner. Pixel Den is
+-- ...301 and its Standard PC tier ...311.
+
+select throws_ok(
+  format('update public.station_tiers set specs = %L where id = %L', specs, '00000000-0000-4000-8000-000000000311'),
+  '23514', null, format('specs %s is refused', specs)
+)
+from unnest(array['{"gpu": 4060}', '{"gpu": ["RTX 4060"]}', '{"gpu": {"name": "RTX 4060"}}', '["RTX 4060"]', '"RTX 4060"']) as specs;
+select lives_ok(
+  $$update public.station_tiers set specs = '{"gpu": "RTX 4060", "room": "Closed room"}'
+    where id = '00000000-0000-4000-8000-000000000311'$$,
+  'flat specs with string values are accepted'
+);
+
+select throws_ok(
+  format('update public.cafes set %s where id = %L', change, '00000000-0000-4000-8000-000000000301'),
+  '23514', null, format('cafes: %s is refused', change)
+)
+from unnest(array[
+  'app_notice_minutes = 0', 'app_notice_minutes = 45', 'app_notice_minutes = 1470',
+  'no_show_grace_minutes = 4', 'no_show_grace_minutes = 61'
+]) as change;
+
+select throws_ok(
+  $$insert into public.platform_operators (phone) values ('+919999800001')$$,
+  '23514', null, 'an operator''s number is stored as digits only'
+);
+
+insert into public.cafe_invites (cafe_id, phone, role)
+values ('00000000-0000-4000-8000-000000000301', '919999800001', 'staff');
+select throws_ok(
+  $$insert into public.cafe_invites (cafe_id, phone, role)
+    values ('00000000-0000-4000-8000-000000000301', '919999800001', 'owner')$$,
+  '23505', null, 'a cafe has one pending invite per number'
+);
+select throws_ok(
+  $$insert into public.cafe_invites (cafe_id, phone, role)
+    values ('00000000-0000-4000-8000-000000000301', '14155550100', 'staff')$$,
+  '23514', null, 'an invite needs an Indian mobile number'
+);
+select throws_ok(
+  $$update public.cafe_invites set accepted_at = now(), revoked_at = now() where phone = '919999800001'$$,
+  '23514', null, 'an invite is accepted or revoked, not both'
+);
+
+select throws_ok(
+  $$insert into public.partner_terms_acceptances (cafe_id, terms_version)
+    values ('00000000-0000-4000-8000-000000000301', 'v1')$$,
+  '23514', null, 'a terms version starts with its date'
+);
+
+select throws_ok(
+  format('insert into public.cafe_closures (cafe_id, during) values (%L, %s)', '00000000-0000-4000-8000-000000000301', during),
+  '23514', null, format('closure %s is refused', during)
+)
+from unnest(array[
+  $r$'empty'$r$,
+  $r$tstzrange(now(), null)$r$,
+  $r$tstzrange(null, now())$r$,
+  $r$tstzrange(now(), 'infinity')$r$,
+  $r$tstzrange(now(), now() + interval '14 days 1 minute')$r$
+]) as during;
+select throws_ok(
+  $$insert into public.cafe_closures (cafe_id, during, note)
+    values ('00000000-0000-4000-8000-000000000301', tstzrange(now(), now() + interval '1 day'), 'Call 99998 00001')$$,
+  '23514', null, 'a closure''s note may not hold a phone number'
+);
+select lives_ok(
+  $$insert into public.cafe_closures (cafe_id, during, note)
+    values ('00000000-0000-4000-8000-000000000301', tstzrange(now(), now() + interval '14 days'), 'Repainting')$$,
+  'a closure of 14 days is accepted'
+);
+
+-- Bookings: a counter block has no player and no price, and only a block may exceed ten seats.
+create function pg_temp.insert_booking(
+  p_source public.booking_source,
+  p_user_id uuid,
+  p_block_kind public.booking_block_kind,
+  p_seat_count integer,
+  p_rate_paise integer default 0,
+  p_note text default null,
+  p_cancel_reason text default null
+) returns void
+language sql as $$
+  insert into public.bookings (
+    cafe_id, tier_id, user_id, status, starts_at, ends_at, seat_count, hourly_rate_paise, cafe_slug,
+    cafe_name, tier_name, tier_kind, total_paise, source, block_kind, note, cancel_reason
+  ) values (
+    '00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000311', p_user_id, 'confirmed',
+    now() + interval '1 day', now() + interval '1 day 1 hour', p_seat_count, p_rate_paise,
+    'pixel-den-koramangala', 'Pixel Den', 'Standard PC', 'pc', p_rate_paise * p_seat_count, p_source,
+    p_block_kind, p_note, p_cancel_reason
+  )
+$$;
+insert into auth.users (id, phone, phone_confirmed_at)
+values ('11111111-1111-4111-8111-111111111111', '919999800001', now());
+
+select lives_ok(
+  $$select pg_temp.insert_booking('counter', null, 'event', 50, p_note => 'Birthday, 7-9 pm')$$,
+  'a counter block of 50 seats is accepted'
+);
+select throws_ok(sql, '23514', null, what)
+from (values
+  ($$select pg_temp.insert_booking('counter', null, 'event', 51)$$, 'a counter block of 51 seats is refused'),
+  ($$select pg_temp.insert_booking('counter', '11111111-1111-4111-8111-111111111111', 'walk_in', 1)$$,
+   'a counter block belongs to no player'),
+  ($$select pg_temp.insert_booking('counter', null, null, 1)$$, 'a counter block states its kind'),
+  ($$select pg_temp.insert_booking('counter', null, 'walk_in', 1, 8000)$$, 'a counter block carries no amount'),
+  ($$select pg_temp.insert_booking('counter', null, 'phone', 1, p_note => 'Rahul 99998 00001')$$,
+   'a block''s note may not hold a phone number'),
+  ($$select pg_temp.insert_booking('app', '11111111-1111-4111-8111-111111111111', 'walk_in', 1, 8000)$$,
+   'an app booking has no block kind'),
+  ($$select pg_temp.insert_booking('app', '11111111-1111-4111-8111-111111111111', null, 11, 8000)$$,
+   'an app booking keeps the limit of ten seats'),
+  ($$select pg_temp.insert_booking('app', '11111111-1111-4111-8111-111111111111', null, 1, 8000, p_cancel_reason => 'no')$$,
+   'a cancellation reason has at least three characters'),
+  ($$select pg_temp.insert_booking('app', '11111111-1111-4111-8111-111111111111', null, 1, 8000, p_cancel_reason => 'Ring +91-99998-00001')$$,
+   'and may not hold a phone number')
+) as t (sql, what);
 
 select * from finish();
 rollback;

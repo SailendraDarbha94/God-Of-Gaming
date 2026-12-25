@@ -98,11 +98,19 @@ Pointing at a real project: create a Supabase project in `ap-south-1` (Mumbai), 
 
 `pnpm check` runs the fixture implementations of `@gog/data` and skips the Supabase contract suites. To run those too, point them at a seeded stack (`pnpm db:start` with Docker, or a hosted project with the seed applied) and set `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` (`supabase status -o env` prints both as `API_URL` and `ANON_KEY`); `GOG_TEST_SUPABASE_PHONE` (default `+919999900001`) and `GOG_TEST_SUPABASE_OTP` (default `123456`) must match an `[auth.sms.test_otp]` entry in `supabase/config.toml`. The booking suite holds and then cancels Pixel Den Standard PC seats one week ahead, so use a stack nobody else is booking on. CI does this on every run.
 
+`supabase/config.toml` has five test numbers that sign in with `123456` on a local stack: a player, a cafe owner, a staff member, someone with no cafe, and an operator (`docs/spec/08-sample-data.md`, Test numbers). The seed invites the owner and the staff member, so they join their cafes at their first sign-in. It never makes anyone an operator (ADR 0014); on a local stack, do that once after the start:
+
+```sh
+npx supabase@2.116.0 db query --local "insert into public.platform_operators (phone) values ('919999900009') on conflict do nothing"
+```
+
+These numbers are public, so never add them to a hosted project; set `GOG_TEST_SUPABASE_PHONE` and `GOG_TEST_SUPABASE_OTP` to that project's own test number instead.
+
 ## How we work
 
 Read [`CONTRIBUTING.md`](CONTRIBUTING.md). In short: small pull requests, Conventional Commits, CI must pass, decisions go in an ADR, the spec says what to build.
 
-CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `check` scans the pushed commits for secrets (gitleaks), installs with a frozen lockfile, checks formatting, lints, typechecks and tests every package, builds the website and the partner app against fixtures, checks that the partner app's build refuses sample data in production and a service-role key and proves every rule of its build gate case by case, and runs `expo-doctor` against the lockfile's own Expo dependency map; `database` starts the local stack with Supabase CLI 2.116.0, applies the migrations and seed, runs the pgTAP tests, fails if `packages/data/src/database.types.ts` differs from the generated types, and runs the `@gog/data` contract suites against the real PostgREST and GoTrue. A weekly workflow (`.github/workflows/expo-sdk-patches.yml`) reports when Expo has published newer SDK patches than the lockfile has, so a new Expo release never fails a pull request. VS Code users get Prettier on save, ESLint per package and the recommended extensions from `.vscode/`.
+CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `check` scans the pushed commits for secrets (gitleaks), installs with a frozen lockfile, checks formatting, lints, typechecks and tests every package, builds the website and the partner app against fixtures, checks that the partner app's build refuses sample data in production and a service-role key and proves every rule of its build gate case by case, and runs `expo-doctor` against the lockfile's own Expo dependency map; `database` starts the local stack with Supabase CLI 2.116.0, applies the migrations and seed, makes the operator test number an operator, runs the pgTAP tests, fails if `packages/data/src/database.types.ts` differs from the generated types, and runs the `@gog/data` contract suites against the real PostgREST and GoTrue. A weekly workflow (`.github/workflows/expo-sdk-patches.yml`) reports when Expo has published newer SDK patches than the lockfile has, so a new Expo release never fails a pull request. VS Code users get Prettier on save, ESLint per package and the recommended extensions from `.vscode/`.
 
 ## Status
 

@@ -224,7 +224,7 @@ export class FixtureBookingRepository implements BookingRepository {
     return Booking.parse(stored.booking);
   }
 
-  /** `cancel_booking`: owner only here (the fixture has no cafe members), held or confirmed. */
+  /** `cancel_booking`: owner only (`GG007`), held or confirmed and not yet started (`GG008`). */
   private cancelBooking(bookingId: Uuid): Booking {
     const userId = this.requireUser();
     this.sweep();
@@ -235,6 +235,9 @@ export class FixtureBookingRepository implements BookingRepository {
     const { booking } = stored;
     if (booking.status !== 'held' && booking.status !== 'confirmed') {
       throw new BookingError('invalid_state', 'booking cannot be cancelled from its current state');
+    }
+    if (Date.parse(this.now()) >= Date.parse(booking.startsAt)) {
+      throw new BookingError('invalid_state', 'booking has started, ask at the counter');
     }
     stored.booking = {
       ...booking,
