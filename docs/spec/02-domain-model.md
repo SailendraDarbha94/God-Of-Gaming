@@ -240,7 +240,7 @@ Money and text:
 - `formatHourlyRate(paise: Paise): string` — `₹120/hr`, the per-hour form both apps show for a tier.
 - `formatCount(count: number, noun: string, plural?: string): string` — `1 seat`, `12 stations`, `6 cafes`; the plural defaults to `noun + 's'`.
 - `INDIA_DIAL_CODE` (`+91`), `normaliseIndianMobileInput(text): string` — what was typed, pasted or autofilled as the ten local digits; `toIndianMobileE164(input): string | null` — the `+91…` form sign-in sends, or null for anything that is not an Indian mobile number. Both apps' sign-in uses them.
-- `phoneDigits(e164): string` — E.164 to stored digits; `formatPhoneDigits(digits): string` — `919876543210` as `+91 98765 43210`, any other number with only its `+`.
+- `phoneDigits(e164): string` — E.164 to stored digits; `formatPhoneDigits(digits): string` — `919876543210` as `+91 98765 43210`, any other number with only its `+`. `whatsappUrl(e164): string` — `https://wa.me/919876543210`, a chat with that number.
 - `containsPhoneNumber(text): boolean` — seven or more digits in a row once spaces, dots, brackets, plus signs and hyphens are removed; mirrors SQL `has_phone_number`, and pgTAP 007 uses the same strings.
 - `slugify(input: string): Slug` — NFKD with combining marks removed, apostrophes dropped (`Rohan's` → `rohans`), everything else non-alphanumeric collapsed to single dashes, cut to 64 characters without a trailing dash. It never throws (an input with no letters yields `''`), so untrusted input is validated with the `Slug` schema afterwards.
 - `Result<T, E> = { ok: true; value: T } | { ok: false; error: E }` with `ok()` and `err()` helpers.

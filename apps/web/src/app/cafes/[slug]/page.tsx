@@ -1,4 +1,4 @@
-import { mapsUrlFor } from '@gog/domain';
+import { isBookable, mapsUrlFor } from '@gog/domain';
 import type { Cafe } from '@gog/domain';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -52,9 +52,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     return { title: 'Cafe' };
   }
   const cafe = loaded.value;
+  const nextStep = isBookable(cafe) ? ', then book seats for your squad in the app' : '';
   return pageMetadata({
     title: `${cafe.name}, ${cafe.area.name}`,
-    description: `${cafe.name} in ${cafe.area.name}, ${cafe.city.name}: ${tierSummary(cafe)}. See prices per hour, games and opening hours, then book seats for your squad in the app.`,
+    description: `${cafe.name} in ${cafe.area.name}, ${cafe.city.name}: ${tierSummary(cafe)}. See prices per hour, games and opening hours${nextStep}.`,
     path: paths.cafe(cafe.slug),
     image: cafe.images[0]?.url ?? null,
   });
@@ -176,7 +177,7 @@ export default async function CafePage({ params }: { params: Params }) {
           >
             <div className="card flex flex-col gap-4 p-5">
               <h2 id="book-heading" className="font-display text-lg font-semibold">
-                Book in the app
+                {isBookable(cafe) ? 'Book in the app' : 'Book with the cafe'}
               </h2>
               <BookCta cafe={cafe} stores={stores} />
             </div>

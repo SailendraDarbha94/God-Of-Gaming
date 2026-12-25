@@ -1,5 +1,6 @@
 import {
   BOOKING_RULES,
+  effectiveLeadMinutes,
   type Cafe,
   type IsoInstant,
   type LocalDate,
@@ -27,7 +28,7 @@ export interface BookingDraftState {
   setDurationMinutes: (minutes: Minutes) => void;
   seatCount: number;
   setSeatCount: (seats: number) => void;
-  /** The squad limit for this tier: the booking rule or the tier's station count, whichever is lower. */
+  /** The squad limit for this tier: the booking rule or the stations the cafe pledges, whichever is lower. */
   maxSeats: number;
   days: DayOption[];
   /** The chosen opening day, falling back to the first available one. */
@@ -55,18 +56,27 @@ export function useBookingDraft(cafe: Cafe | null, tier: StationTier | null): Bo
   const [startsAt, setStartsAt] = useState<IsoInstant | null>(null);
   const now = useNow();
 
-  // A squad cannot outnumber the tier's stations; clamping beats greying out every slot.
+  // A squad cannot outnumber what the app may sell; clamping beats greying out every slot.
   const maxSeats =
     tier === null
       ? BOOKING_RULES.maxSeats
-      : Math.max(BOOKING_RULES.minSeats, Math.min(BOOKING_RULES.maxSeats, tier.stationCount));
+      : Math.max(
+          BOOKING_RULES.minSeats,
+          Math.min(BOOKING_RULES.maxSeats, tier.bookableStationCount),
+        );
   const seatCount = Math.min(requestedSeats, maxSeats);
 
   const draft = useMemo<BookingDraft | null>(
     () =>
       cafe === null || tier === null
         ? null
-        : { cafeId: cafe.id, tierId: tier.id, durationMinutes, seatCount },
+        : {
+            cafeId: cafe.id,
+            tierId: tier.id,
+            durationMinutes,
+            seatCount,
+            minLeadMinutes: effectiveLeadMinutes(cafe),
+          },
     [cafe, tier, durationMinutes, seatCount],
   );
 

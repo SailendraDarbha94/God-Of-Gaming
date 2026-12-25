@@ -2,6 +2,19 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Iteration 2, M2: listed-only cafes for players
+
+The fourth of M2's six parts: a cafe that is listed but not taking app bookings says so and sends players to its own number, and the app offers only starts and seats the cafe sells there (ADR 0016).
+
+- `apps/web/src/components/BookCta.tsx`, `src/app/cafes/[slug]/page.tsx` — "Not taking app bookings", a "Book on WhatsApp" link and the number to call, or the cafe's counter when it gave none, in place of the store badges; the card is headed "Book with the cafe" and the page's description no longer promises booking in the app.
+- `apps/player/app/cafe/[slug].tsx`, `src/features/catalog/bookability.ts` (new), `TierRow.tsx` — the same on the cafe screen, and "Not bookable in the app" on a tier without pledged stations.
+- `apps/player/src/features/booking/` (`slots.ts`, `useBookingDraft.ts`, `SeatStepper.tsx`, `copy.ts`), `app/book/[tierId]/` — days and starts inside the cafe's notice are gone, a line says how much notice it needs, the seats stop at the pledged stations, and a start refused for its time names the notice. A tier the app stopped selling says so instead of showing an empty grid.
+- `packages/domain/src/phone.ts` — `whatsappUrl`, which both apps and the for-cafes page use.
+- `docs/spec/02-domain-model.md`, `05-web.md`, `06-player-app.md` — describe the above.
+- Differs from the plan (`iteration-2/01-scope.md`, M2 acceptance): the website's test renders the component; the player's tests cover the words, the link and the starts but not the screen, because ADR 0010 leaves screens to the type-check and lint.
+- Evidence (25 December): Vitest for both apps; the website's page was looked at in Chromium at 360 and 1,366 px with two sample cafes switched off for the occasion; the player's iOS bundle builds.
+- Not done: the player app's screens have not been seen in a simulator or on a device. No sample cafe is listed only, so seeing this on sample data takes a change to it.
+
 ## 2026-12-25 — Iteration 2, M2: the listing rules in the shared packages
 
 The third of M2's six parts: what the apps need to edit, check and publish a listing, on sample data and on Supabase alike.

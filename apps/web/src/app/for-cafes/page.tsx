@@ -1,3 +1,4 @@
+import { whatsappUrl } from '@gog/domain';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -35,10 +36,6 @@ const STEPS = [
   'We set your page up and send you the link to check. You go live when you say so.',
   'Bookings arrive from the app. We stay in touch on WhatsApp while we learn what works.',
 ] as const;
-
-function whatsappUrl(number: string): string {
-  return `https://wa.me/${number.replace(/[^\d]/g, '')}`;
-}
 
 export default function ForCafesPage() {
   const hasContact = site.whatsapp !== null || site.email !== null;

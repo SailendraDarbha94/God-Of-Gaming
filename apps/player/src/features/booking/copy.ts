@@ -5,30 +5,40 @@ import {
   type Booking,
   type BookingErrorCode,
   type BookingStatus,
+  type Minutes,
   type Paise,
 } from '@gog/domain';
 
-import { formatRatePerHour } from '../../lib/format';
+import { formatDuration, formatRatePerHour } from '../../lib/format';
 
 /** User-facing copy for each business failure of the booking flow (spec 06 §Errors). */
 export const BOOKING_ERROR_COPY: Readonly<Record<BookingErrorCode, string>> = {
   auth_required: 'Sign in to hold seats.',
-  invalid_request: `Pick a start at least ${BOOKING_RULES.minLeadMinutes} minutes from now and within ${BOOKING_RULES.maxLeadDays} days.`,
+  invalid_request: startRuleMessage(BOOKING_RULES.minLeadMinutes),
   outside_hours: 'The cafe is closed for part of that time. Pick another slot.',
   not_enough_seats: 'Not enough free seats at that time. Try fewer seats or another slot.',
   // seat_conflict is retried once by the data layer; this shows only when the retry failed too.
   seat_conflict: 'Those seats were just taken, pick another time.',
-  cafe_not_bookable: 'This cafe is not taking bookings right now.',
+  cafe_not_bookable: 'This cafe is not taking app bookings.',
   not_found: 'We could not find that booking.',
   invalid_state: 'This booking can no longer be changed.',
   limit_reached: `You already have ${BOOKING_RULES.maxLiveHolds} holds or ${BOOKING_RULES.maxUpcomingBookings} upcoming bookings. Confirm or cancel one to hold more.`,
   unknown: 'Something went wrong. Please try again.',
 };
 
-export function bookingErrorMessage(error: unknown): string {
-  return error instanceof BookingError
-    ? BOOKING_ERROR_COPY[error.code]
-    : BOOKING_ERROR_COPY.unknown;
+/** When a start can be, at a cafe that asks for `minLeadMinutes` of notice (`effectiveLeadMinutes`). */
+export function startRuleMessage(minLeadMinutes: Minutes): string {
+  return `Pick a start at least ${formatDuration(minLeadMinutes)} from now and within ${BOOKING_RULES.maxLeadDays} days.`;
+}
+
+/** `minLeadMinutes` where a hold was refused: the cafe's notice, which the refusal may be about. */
+export function bookingErrorMessage(error: unknown, minLeadMinutes?: Minutes): string {
+  if (!(error instanceof BookingError)) {
+    return BOOKING_ERROR_COPY.unknown;
+  }
+  return error.code === 'invalid_request' && minLeadMinutes !== undefined
+    ? startRuleMessage(minLeadMinutes)
+    : BOOKING_ERROR_COPY[error.code];
 }
 
 export const BOOKING_STATUS_LABELS: Readonly<Record<BookingStatus, string>> = {

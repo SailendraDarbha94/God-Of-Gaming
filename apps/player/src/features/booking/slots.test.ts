@@ -14,7 +14,14 @@ const TIER_ID = '00000000-0000-4000-8000-000000000311';
 const WEEKDAYS: Weekday[] = [0, 1, 2, 3, 4, 5, 6];
 
 function draft(overrides: Partial<BookingDraft> = {}): BookingDraft {
-  return { cafeId: CAFE_ID, tierId: TIER_ID, durationMinutes: 60, seatCount: 1, ...overrides };
+  return {
+    cafeId: CAFE_ID,
+    tierId: TIER_ID,
+    durationMinutes: 60,
+    seatCount: 1,
+    minLeadMinutes: 5,
+    ...overrides,
+  };
 }
 
 /** Pixel Den (spec 08): Sun–Thu 10:00–23:00, Fri–Sat 10:00–02:00 overnight. */
@@ -108,6 +115,20 @@ describe('toSlotOptions', () => {
       upcomingStarts(PIXEL_DEN, '2026-11-21', draft(), SAT_2100),
     );
     expect(options.every((option) => option.selectable)).toBe(true);
+  });
+
+  it("drops the starts inside the cafe's notice, and the days left with none", () => {
+    const asksForThreeHours = draft({ minLeadMinutes: 180 });
+    const options = toSlotOptions(allDay, asksForThreeHours, SAT_2100);
+    expect(options.map((option) => option.startsAt)).toEqual([
+      '2026-11-21T18:30:00Z', // 00:00 IST on Sunday, three hours from now to the minute
+      '2026-11-21T19:00:00Z',
+      '2026-11-21T19:30:00Z',
+    ]);
+    expect(dayOptions(PIXEL_DEN, asksForThreeHours, SAT_2100)[0]?.label).toBe('Today');
+    const asksForADay = draft({ minLeadMinutes: 1440 });
+    expect(dayOptions(PIXEL_DEN, asksForADay, SAT_2100)[0]?.label).toBe('Tomorrow');
+    expect(dayOptions(SIDE_QUEST, asksForADay, SUN_2315)[0]?.day).toBe('2026-11-24');
   });
 
   it('marks a start unselectable when the squad does not fit', () => {

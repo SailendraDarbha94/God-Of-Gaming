@@ -89,6 +89,7 @@ const PUBLIC_VALUES = [
   'toIndianMobileE164',
   'phoneDigits',
   'formatPhoneDigits',
+  'whatsappUrl',
   'containsPhoneNumber',
   // result
   'ok',
@@ -176,6 +177,7 @@ describe('@gog/domain public surface', () => {
       'toIndianMobileE164',
       'phoneDigits',
       'formatPhoneDigits',
+      'whatsappUrl',
       'containsPhoneNumber',
     ] as const;
     for (const name of functions) {
