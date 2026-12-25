@@ -2,6 +2,19 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Iteration 2, M2: the listing database
+
+The first of M2's six parts (`docs/spec/iteration-2/01-scope.md`): what the database needs so that an operator can create a draft cafe, its owner can edit it and manage its team, and it can be published. No app calls these functions yet.
+
+- `supabase/migrations/20261117121400_membership_functions.sql`, `20261117121500_listing_functions.sql`, `20261117121600_publishing_functions.sql` — the 18 functions of the plan (`iteration-2/03-database.md`), with its names, arguments and error codes, and `check_cafe_basics`, an internal check that creating and editing a cafe share.
+- Added to the plan: `delete_station`, `delete_station_tier` and `update_station` take the tier's lock. Why: `create_booking` picks its stations and then writes their seats, so a station deleted between the two would leave a booking with fewer seats than it charges for. Evidence: with two sessions at once, the deletion waits for the hold and is then refused.
+- Decided where the plan is silent: names, addresses, labels and descriptions are stored without the spaces around them; an amenity may not repeat; giving a member the role they already have changes nothing and is not audited.
+- `supabase/tests/008_partner_listing.sql` (new), `001_schema.sql` (the grants; its lists are now sorted the same way whatever the database's collation) — 551 assertions in all nine files.
+- `packages/data/src/database.types.ts` — regenerated.
+- `docs/spec/03-database.md` — describes the above.
+- Evidence (25 December, on the pinned CLI's stack): all nine pgTAP files pass, and 30 deliberate breakages of the new functions each fail at least one assertion. Two owners leaving at the same moment leave one behind.
+- Not done: nothing has run on a hosted project.
+
 ## 2026-12-25 — Two CI failures that came and went
 
 After the pull requests of 25 December were merged, CI failed twice on `main` over code that had just passed. Neither failure came from what was merged; both could hit any push.

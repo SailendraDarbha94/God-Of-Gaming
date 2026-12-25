@@ -1236,6 +1236,14 @@ export type Database = {
           role: Database['public']['Enums']['cafe_member_role'];
         }[];
       };
+      accept_partner_terms: {
+        Args: { p_cafe_id: string; p_terms_version: string };
+        Returns: undefined;
+      };
+      add_stations: {
+        Args: { p_labels: string[]; p_tier_id: string };
+        Returns: string[];
+      };
       cafe_is_open_during: {
         Args: { p_cafe_id: string; p_ends: string; p_starts: string };
         Returns: boolean;
@@ -1275,6 +1283,16 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      check_cafe_basics: {
+        Args: {
+          p_address_line: string;
+          p_area_id: string;
+          p_lat: number;
+          p_lng: number;
+          p_name: string;
+        };
+        Returns: undefined;
       };
       confirm_booking: {
         Args: { p_booking_id: string };
@@ -1344,6 +1362,8 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      delete_station: { Args: { p_station_id: string }; Returns: undefined };
+      delete_station_tier: { Args: { p_tier_id: string }; Returns: undefined };
       expire_holds: { Args: never; Returns: number };
       get_availability: {
         Args: {
@@ -1358,8 +1378,31 @@ export type Database = {
         }[];
       };
       has_phone_number: { Args: { p_text: string }; Returns: boolean };
+      invite_cafe_member: {
+        Args: {
+          p_cafe_id: string;
+          p_phone: string;
+          p_role: Database['public']['Enums']['cafe_member_role'];
+        };
+        Returns: string;
+      };
       is_otp_session: { Args: never; Returns: boolean };
       is_platform_operator: { Args: never; Returns: boolean };
+      operator_create_cafe: {
+        Args: {
+          p_address_line: string;
+          p_area_id: string;
+          p_lat: number;
+          p_lng: number;
+          p_name: string;
+          p_slug: string;
+        };
+        Returns: string;
+      };
+      operator_set_cafe_slug: {
+        Args: { p_cafe_id: string; p_slug: string };
+        Returns: undefined;
+      };
       partner_audit: {
         Args: {
           p_action: string;
@@ -1371,6 +1414,27 @@ export type Database = {
         Returns: undefined;
       };
       partner_cafe: { Args: { p_cafe_id: string }; Returns: Json };
+      partner_cafe_invites: {
+        Args: { p_cafe_id: string };
+        Returns: {
+          expires_at: string;
+          invite_id: string;
+          invited_at: string;
+          phone: string;
+          role: Database['public']['Enums']['cafe_member_role'];
+        }[];
+      };
+      partner_cafe_members: {
+        Args: { p_cafe_id: string };
+        Returns: {
+          display_name: string;
+          is_self: boolean;
+          joined_at: string;
+          phone_last4: string;
+          role: Database['public']['Enums']['cafe_member_role'];
+          user_id: string;
+        }[];
+      };
       partner_cafes: {
         Args: never;
         Returns: {
@@ -1384,9 +1448,73 @@ export type Database = {
           unacknowledged_count: number;
         }[];
       };
+      remove_cafe_member: {
+        Args: { p_cafe_id: string; p_user_id: string };
+        Returns: undefined;
+      };
       require_cafe_role: {
         Args: { p_allowed: string[]; p_cafe_id: string };
         Returns: string;
+      };
+      revoke_cafe_invite: { Args: { p_invite_id: string }; Returns: undefined };
+      save_station_tier: {
+        Args: {
+          p_cafe_id: string;
+          p_description?: string;
+          p_hourly_rate_paise: number;
+          p_kind: Database['public']['Enums']['station_kind'];
+          p_name: string;
+          p_sort_order: number;
+          p_specs: Json;
+          p_tier_id?: string;
+        };
+        Returns: string;
+      };
+      set_cafe_games: {
+        Args: { p_cafe_id: string; p_game_ids: string[] };
+        Returns: undefined;
+      };
+      set_cafe_hours: {
+        Args: { p_cafe_id: string; p_hours: Json };
+        Returns: undefined;
+      };
+      set_cafe_member_role: {
+        Args: {
+          p_cafe_id: string;
+          p_role: Database['public']['Enums']['cafe_member_role'];
+          p_user_id: string;
+        };
+        Returns: undefined;
+      };
+      set_cafe_status: {
+        Args: {
+          p_cafe_id: string;
+          p_status: Database['public']['Enums']['cafe_status'];
+        };
+        Returns: undefined;
+      };
+      update_cafe_details: {
+        Args: {
+          p_address_line: string;
+          p_amenities: string[];
+          p_area_id: string;
+          p_cafe_id: string;
+          p_description: string;
+          p_lat: number;
+          p_lng: number;
+          p_maps_url?: string;
+          p_name: string;
+          p_whatsapp?: string;
+        };
+        Returns: undefined;
+      };
+      update_station: {
+        Args: {
+          p_is_app_bookable: boolean;
+          p_label: string;
+          p_station_id: string;
+        };
+        Returns: undefined;
       };
     };
     Enums: {

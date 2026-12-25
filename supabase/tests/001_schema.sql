@@ -1,6 +1,6 @@
 -- 001: the schema exists as docs/spec/03-database.md describes it.
 begin;
-select plan(117);
+select plan(155);
 
 -- Enums
 select has_enum('public', 'station_kind', 'enum station_kind exists');
@@ -92,7 +92,7 @@ select has_trigger('auth', 'users', 'on_auth_user_created', 'on_auth_user_create
 -- and a password set before the phone was confirmed is cleared by another (ADR 0018)
 select has_trigger('auth', 'users', 'on_auth_phone_confirmed', 'on_auth_phone_confirmed trigger exists');
 
--- Function privileges, the whole matrix (39): Supabase grants every new public function to anon
+-- Function privileges, the whole matrix (77): Supabase grants every new public function to anon
 -- and authenticated by default, so a migration that forgets the revoke would otherwise pass CI.
 select ok(
   has_function_privilege(r, f, 'execute') = expected,
@@ -137,7 +137,45 @@ from (values
   ('anon',          'public.partner_cafes()',                                             false),
   ('authenticated', 'public.partner_cafes()',                                             true),
   ('anon',          'public.partner_cafe(uuid)',                                          false),
-  ('authenticated', 'public.partner_cafe(uuid)',                                          true)
+  ('authenticated', 'public.partner_cafe(uuid)',                                          true),
+  ('anon',          'public.partner_cafe_members(uuid)', false),
+  ('authenticated', 'public.partner_cafe_members(uuid)', true),
+  ('anon',          'public.partner_cafe_invites(uuid)', false),
+  ('authenticated', 'public.partner_cafe_invites(uuid)', true),
+  ('anon',          'public.invite_cafe_member(uuid, text, public.cafe_member_role)', false),
+  ('authenticated', 'public.invite_cafe_member(uuid, text, public.cafe_member_role)', true),
+  ('anon',          'public.revoke_cafe_invite(uuid)', false),
+  ('authenticated', 'public.revoke_cafe_invite(uuid)', true),
+  ('anon',          'public.remove_cafe_member(uuid, uuid)', false),
+  ('authenticated', 'public.remove_cafe_member(uuid, uuid)', true),
+  ('anon',          'public.set_cafe_member_role(uuid, uuid, public.cafe_member_role)', false),
+  ('authenticated', 'public.set_cafe_member_role(uuid, uuid, public.cafe_member_role)', true),
+  ('anon',          'public.check_cafe_basics(text, uuid, text, double precision, double precision)', false),
+  ('authenticated', 'public.check_cafe_basics(text, uuid, text, double precision, double precision)', false),
+  ('anon',          'public.operator_create_cafe(text, text, uuid, text, double precision, double precision)', false),
+  ('authenticated', 'public.operator_create_cafe(text, text, uuid, text, double precision, double precision)', true),
+  ('anon',          'public.operator_set_cafe_slug(uuid, text)', false),
+  ('authenticated', 'public.operator_set_cafe_slug(uuid, text)', true),
+  ('anon',          'public.update_cafe_details(uuid, text, uuid, text, double precision, double precision, text, text[], text, text)', false),
+  ('authenticated', 'public.update_cafe_details(uuid, text, uuid, text, double precision, double precision, text, text[], text, text)', true),
+  ('anon',          'public.save_station_tier(uuid, public.station_kind, text, integer, jsonb, smallint, uuid, text)', false),
+  ('authenticated', 'public.save_station_tier(uuid, public.station_kind, text, integer, jsonb, smallint, uuid, text)', true),
+  ('anon',          'public.delete_station_tier(uuid)', false),
+  ('authenticated', 'public.delete_station_tier(uuid)', true),
+  ('anon',          'public.add_stations(uuid, text[])', false),
+  ('authenticated', 'public.add_stations(uuid, text[])', true),
+  ('anon',          'public.update_station(uuid, text, boolean)', false),
+  ('authenticated', 'public.update_station(uuid, text, boolean)', true),
+  ('anon',          'public.delete_station(uuid)', false),
+  ('authenticated', 'public.delete_station(uuid)', true),
+  ('anon',          'public.set_cafe_hours(uuid, jsonb)', false),
+  ('authenticated', 'public.set_cafe_hours(uuid, jsonb)', true),
+  ('anon',          'public.set_cafe_games(uuid, uuid[])', false),
+  ('authenticated', 'public.set_cafe_games(uuid, uuid[])', true),
+  ('anon',          'public.accept_partner_terms(uuid, text)', false),
+  ('authenticated', 'public.accept_partner_terms(uuid, text)', true),
+  ('anon',          'public.set_cafe_status(uuid, public.cafe_status)', false),
+  ('authenticated', 'public.set_cafe_status(uuid, public.cafe_status)', true)
 ) as t(r, f, expected);
 
 -- Table privileges (4): clients write booking rows only through the functions, and RLS never
@@ -189,7 +227,7 @@ select is(
         from pg_depend d
         where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e'
       )
-    order by 1
+    order by p.oid::regprocedure::text collate "C"
   ),
   array['get_availability(uuid,date,integer,integer)'],
   'anon can execute get_availability and no other function in public'
@@ -206,17 +244,35 @@ select is(
         from pg_depend d
         where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e'
       )
-    order by 1
+    order by p.oid::regprocedure::text collate "C"
   ),
   array[
     'accept_cafe_invites()',
+    'accept_partner_terms(uuid,text)',
+    'add_stations(uuid,text[])',
     'cancel_booking(uuid)',
     'confirm_booking(uuid)',
     'create_booking(uuid,uuid,timestamp with time zone,integer,integer)',
+    'delete_station(uuid)',
+    'delete_station_tier(uuid)',
     'get_availability(uuid,date,integer,integer)',
+    'invite_cafe_member(uuid,text,cafe_member_role)',
     'is_platform_operator()',
+    'operator_create_cafe(text,text,uuid,text,double precision,double precision)',
+    'operator_set_cafe_slug(uuid,text)',
     'partner_cafe(uuid)',
-    'partner_cafes()'
+    'partner_cafe_invites(uuid)',
+    'partner_cafe_members(uuid)',
+    'partner_cafes()',
+    'remove_cafe_member(uuid,uuid)',
+    'revoke_cafe_invite(uuid)',
+    'save_station_tier(uuid,station_kind,text,integer,jsonb,smallint,uuid,text)',
+    'set_cafe_games(uuid,uuid[])',
+    'set_cafe_hours(uuid,jsonb)',
+    'set_cafe_member_role(uuid,uuid,cafe_member_role)',
+    'set_cafe_status(uuid,cafe_status)',
+    'update_cafe_details(uuid,text,uuid,text,double precision,double precision,text,text[],text,text)',
+    'update_station(uuid,text,boolean)'
   ],
   'authenticated can execute the booking and partner functions and no other function in public'
 );
