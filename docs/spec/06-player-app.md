@@ -33,7 +33,7 @@ Expo SDK 58, React Native 0.88, New Architecture, Expo Router with typed routes,
 
 - `scheme: "gog"`; iOS `associatedDomains: ["applinks:<SITE_HOST>"]` and Android `intentFilters` with `autoVerify` for `https://<SITE_HOST>/cafes/*`, both built from `EXPO_PUBLIC_SITE_URL` in `app.config.ts`. The Android filter is `pathPrefix: '/cafes/'`, with the trailing slash: `pathPrefix` is a literal string prefix, so `/cafes` would also claim the website's `/cafes` list page and `/cafes?area=…`, which have no screen in the app.
 - Expo Router maps `/cafes/[slug]` (web URL shape) to `cafe/[slug]` with a redirect route file `app/cafes/[slug].tsx` that `Redirect`s, so website URLs open the right screen; `app/cafes/index.tsx` redirects a stray `/cafes` or `/cafes/` link to Explore instead of "That screen does not exist".
-- A link that opens the app from closed has the tabs beneath its screen: `app/_layout.tsx` exports `unstable_settings = { anchor: '(tabs)' }`, so a linked cafe has a back button to Explore. The setting applies to links only. Screens that give up on a link go back with `router.dismissTo('/')`, never `replace('/')`, which would leave Explore on top of Explore.
+- A link that opens the app from closed has the tabs beneath its screen: `app/_layout.tsx` exports `unstable_settings = { anchor: '(tabs)' }`, so a linked cafe has a back button to Explore. The setting applies to links only. Screens that give up on a link go back with `router.dismissTo('/')`, never `replace('/')`, which would leave Explore on top of Explore. "My bookings" on a booking does the same with `dismissTo('/bookings')`, whether a link opened it or not.
 
 ## Configuration
 

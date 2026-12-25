@@ -2,6 +2,15 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — "My bookings" goes back to the tabs that are open
+
+Reported in the entry below and fixed at the founder's request.
+
+- `apps/player/app/booking/[id].tsx` — the "My bookings" button uses `router.dismissTo('/bookings')` where it used `replace('/bookings')`. Why: `replace` swapped only the booking screen, for a second set of tabs on top of the first, so back returned to the cafe or to the old tabs, and each further booking added another set.
+- `docs/spec/06-player-app.md` (Deep links) — the rule names both ways out.
+- Evidence (25 December): the button was pressed in `expo-router`'s test renderer, on the app's own route files, in a scratch copy outside the repository: from a booking opened over a cafe, from the Bookings tab and from a link with the app closed. Before, each left two sets of tabs, and doing it twice left three. After, each leaves one, on the Bookings tab.
+- Not done: not seen on a device or simulator.
+
 ## 2026-12-25 — A cafe opened by a link has a way back
 
 The high entry of `docs/design/2026-11-21-player-app-findings.md` (9): a link that opened the app from closed put the cafe on screen with nothing beneath it, so there was no back button and no tab bar. The way back is Explore, which is where the back button already led when the app was running.

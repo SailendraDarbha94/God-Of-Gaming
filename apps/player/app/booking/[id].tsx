@@ -45,7 +45,7 @@ export default function BookingScreen() {
   }, [refetch]);
 
   const goToBookings = () => {
-    router.replace('/bookings');
+    router.dismissTo('/bookings');
   };
 
   if (id === null) {
