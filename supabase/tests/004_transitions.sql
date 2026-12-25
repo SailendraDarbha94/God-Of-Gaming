@@ -1,9 +1,9 @@
 -- 004: confirm_booking, cancel_booking and expire_holds (docs/spec/03-database.md, Functions).
--- Users: 1111... (player), 2222... (another player), 3333... (member of Pixel Den).
+-- Users: 1111... (player), 2222... (another player), 3333... (owner of Pixel Den).
 -- Seed rows: Pixel Den ...301 / Standard PC ...311; Overclock Lounge ...304 / VR Bay ...342
 -- (2 stations).
 begin;
-select plan(21);
+select plan(30);
 
 create function pg_temp.ist_tomorrow(p_time time) returns timestamptz
 language sql stable as $$
@@ -147,18 +147,102 @@ select lives_ok(
   'the slot is bookable again after the cancel'
 );
 
--- a cafe member cancels a booking at their cafe
+-- a cancellation records when and by whom
+reset role;
+select results_eq(
+  $$select closed_at, closed_by from public.bookings where id = (select id from hold3)$$,
+  $$select now(), '11111111-1111-4111-8111-111111111111'::uuid$$,
+  'cancel sets closed_at and closed_by'
+);
+set local role authenticated;
+
+-- a member of the booking's own cafe has no power in the player's functions (ADR 0017)
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}', true);
 create temp table hold4 as
 select * from public.create_booking(
   '00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000311',
   pg_temp.ist_tomorrow('16:00'), 60, 1
 );
+create temp table confirmed4 as select * from public.confirm_booking((select id from hold4));
 select set_config('request.jwt.claims', '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated"}', true);
+select throws_ok(
+  $$select public.cancel_booking((select id from hold4))$$,
+  'GG007', null, 'a member of the cafe cannot cancel a player''s booking there'
+);
+
+-- the booker cancels until the start, not from it, and not once the squad is checked in
+reset role;
+update public.bookings set starts_at = now(), ends_at = now() + interval '1 hour' where id = (select id from hold4);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}', true);
+select throws_ok(
+  $$select public.cancel_booking((select id from hold4))$$,
+  'GG008', null, 'the booker cannot cancel from the start'
+);
+reset role;
+update public.bookings
+set starts_at = now() + interval '1 minute', checked_in_at = now()
+where id = (select id from hold4);
+set local role authenticated;
+select throws_ok(
+  $$select public.cancel_booking((select id from hold4))$$,
+  'GG008', null, 'the booker cannot cancel a checked-in booking'
+);
+reset role;
+update public.bookings set checked_in_at = null where id = (select id from hold4);
+set local role authenticated;
 select is(
   (select status::text from public.cancel_booking((select id from hold4))),
   'cancelled',
-  'a cafe member can cancel a booking at their cafe'
+  'the booker still cancels a minute before the start'
+);
+
+-- A counter block belongs to nobody, so nobody can confirm or cancel it here, whoever holds its id. Its
+-- user_id is null: a test with `<>` would be null and let every caller through.
+reset role;
+create temp table block as
+with inserted as (
+  insert into public.bookings (
+    cafe_id, tier_id, status, starts_at, ends_at, seat_count, hourly_rate_paise, cafe_slug, cafe_name,
+    tier_name, tier_kind, total_paise, source, block_kind
+  ) values (
+    '00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000311', 'confirmed',
+    pg_temp.ist_tomorrow('20:00'), pg_temp.ist_tomorrow('21:00'), 1, 0, 'pixel-den-koramangala', 'Pixel Den',
+    'Standard PC', 'pc', 0, 'counter', 'walk_in'
+  )
+  returning id, starts_at, ends_at
+)
+select * from inserted;
+insert into public.booking_seats (booking_id, station_id, station_label, during)
+select id, '00000000-0000-4000-8000-000000031112', 'STD-12', tstzrange(starts_at, ends_at, '[)') from block;
+grant select on block to authenticated;
+set local role authenticated;
+
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}', true);
+select throws_ok(
+  $$select public.cancel_booking((select id from block))$$,
+  'GG007', null, 'a stranger cannot cancel a counter block'
+);
+select throws_ok(
+  $$select public.confirm_booking((select id from block))$$,
+  'GG007', null, 'nor confirm one'
+);
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated"}', true);
+select throws_ok(
+  $$select public.cancel_booking((select id from block))$$,
+  'GG007', null, 'the cafe''s own people cannot cancel a counter block here either'
+);
+select throws_ok(
+  $$select public.confirm_booking((select id from block))$$,
+  'GG007', null, 'nor confirm one'
+);
+reset role;
+select results_eq(
+  $$select b.status::text, s.released_at
+    from public.bookings b join public.booking_seats s on s.booking_id = b.id
+    where b.id = (select id from block)$$,
+  $$values ('confirmed'::text, null::timestamptz)$$,
+  'the block stays confirmed and its seat unreleased'
 );
 
 select * from finish();

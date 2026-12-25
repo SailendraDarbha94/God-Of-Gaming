@@ -102,6 +102,7 @@ describe('the Bengaluru dataset', () => {
       tierId: fixtureId(311),
       label: 'STD-07',
       isActive: true,
+      isAppBookable: true,
     });
     expect(promotions.map((promotion) => promotion.id)).toEqual(
       [401, 402, 403, 404].map(fixtureId),

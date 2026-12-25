@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as data from './index';
 
-/** The runtime surface of the package root, pinned so a forgotten re-export is caught. */
+/**
+ * The runtime surface of the package root, pinned so a forgotten re-export is caught, and so nothing of
+ * `./partner` reaches the root, which the player app imports (ADR 0013).
+ */
 const PUBLIC_VALUES = [
   // errors
   'DataError',
@@ -12,6 +15,7 @@ const PUBLIC_VALUES = [
   'createPublicClient',
   'createServerClock',
   'assertPublishableKey',
+  'createBrowserSessionClient',
   'isPublishableKey',
   'PublishableKeyError',
   // catalog
@@ -39,8 +43,10 @@ const PUBLIC_VALUES = [
   // fixtures
   'FixtureSessionStore',
   'bengaluru',
+  'createFixtureWorld',
   'fixtureId',
   'sharedFixtureSession',
+  'sharedFixtureWorld',
   // factory
   'createAuthGateway',
   'createBookingRepository',

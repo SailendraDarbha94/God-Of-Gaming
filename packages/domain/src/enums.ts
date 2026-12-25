@@ -19,6 +19,14 @@ export type BookingStatus = z.infer<typeof BookingStatus>;
 export const BookingSource = z.enum(['app', 'counter']);
 export type BookingSource = z.infer<typeof BookingSource>;
 
+/** What a member of a cafe is there; mirrors `cafe_member_role` in SQL. */
+export const CafeMemberRole = z.enum(['owner', 'staff']);
+export type CafeMemberRole = z.infer<typeof CafeMemberRole>;
+
+/** What a caller is at a cafe, as SQL `cafe_role()` answers: a member's role, or a platform operator. */
+export const PartnerRole = z.enum(['owner', 'staff', 'operator']);
+export type PartnerRole = z.infer<typeof PartnerRole>;
+
 /** Display names for station kinds; the apps render these, the database never sees them. */
 export const STATION_KIND_LABELS: Readonly<Record<StationKind, string>> = {
   pc: 'PC',

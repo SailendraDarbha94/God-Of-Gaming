@@ -1,7 +1,7 @@
 import { AuthRetryableFetchError, type AuthError, type Session } from '@supabase/supabase-js';
 import type { DataClient } from '../client';
 import { instantFromEpochMs } from '../columns';
-import { DataError } from '../errors';
+import { DataError, type DataErrorCode } from '../errors';
 import { parseOrThrow } from '../parse';
 import { AuthSession, type AuthGateway, type AuthStateListener } from './gateway';
 
@@ -19,13 +19,19 @@ export function toAuthSession(session: Session): AuthSession {
   );
 }
 
-/** A refused step is `auth`; a request that never reached GoTrue is `transport`. */
+/**
+ * A refused step is `auth`, or `rate_limited` when GoTrue answered 429; a request that never reached
+ * GoTrue is `transport`.
+ */
 function authFailure(what: string, error: AuthError): DataError {
-  return new DataError(
-    error instanceof AuthRetryableFetchError ? 'transport' : 'auth',
-    `${what}: ${error.message}`,
-    { cause: error },
-  );
+  return new DataError(authFailureCode(error), `${what}: ${error.message}`, { cause: error });
+}
+
+function authFailureCode(error: AuthError): DataErrorCode {
+  if (error instanceof AuthRetryableFetchError) {
+    return 'transport';
+  }
+  return error.status === 429 ? 'rate_limited' : 'auth';
 }
 
 /**
@@ -53,8 +59,12 @@ export class SupabaseAuthGateway implements AuthGateway {
     return toAuthSession(data.session);
   }
 
+  /**
+   * Ends this session only. supabase-js would otherwise end every session of the account, and one
+   * account serves both apps (ADR 0013): signing out of the player app would silence the counter PC.
+   */
   async signOut(): Promise<void> {
-    const { error } = await this.client.auth.signOut();
+    const { error } = await this.client.auth.signOut({ scope: 'local' });
     if (error !== null) {
       throw authFailure('signOut', error);
     }

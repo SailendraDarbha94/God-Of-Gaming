@@ -2,7 +2,7 @@
 -- Users: 1111... holds at Pixel Den, 2222... holds at Frame Rate, 3333... is staff at Pixel Den and
 -- holds nothing.
 begin;
-select plan(26);
+select plan(37);
 
 create function pg_temp.ist_tomorrow(p_time time) returns timestamptz
 language sql stable as $$
@@ -24,6 +24,17 @@ values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'draft-cafe', 'Draft Cafe',
 insert into public.station_tiers (cafe_id, kind, name, hourly_rate_paise)
 values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'pc', 'Draft PC', 1000);
 update public.promotions set is_published = false where slug = 'late-night-pc-rates';
+
+-- one row in each table that only the partner functions read
+insert into public.platform_operators (phone) values ('919999800009');
+insert into public.cafe_invites (cafe_id, phone, role)
+values ('00000000-0000-4000-8000-000000000301', '919999800003', 'owner');
+insert into public.partner_terms_acceptances (cafe_id, user_id, terms_version)
+values ('00000000-0000-4000-8000-000000000301', '33333333-3333-4333-8333-333333333333', '2026-11-17-draft');
+insert into public.cafe_closures (cafe_id, during)
+values ('00000000-0000-4000-8000-000000000301', tstzrange(now() + interval '20 days', now() + interval '21 days'));
+insert into public.partner_audit_log (cafe_id, actor_id, actor_role, action)
+values ('00000000-0000-4000-8000-000000000301', '33333333-3333-4333-8333-333333333333', 'staff', 'test');
 
 -- one hold each for users 1 and 2
 set local role authenticated;
@@ -54,6 +65,10 @@ select is_empty($$select * from public.bookings$$, 'anon sees no bookings');
 select is_empty($$select * from public.booking_seats$$, 'anon sees no booking seats');
 select is_empty($$select * from public.profiles$$, 'anon sees no profiles');
 select is_empty($$select * from public.cafe_members$$, 'anon sees no cafe members');
+select is_empty(format('select * from public.%I', t), format('anon reads nothing from %s', t))
+from unnest(array[
+  'platform_operators', 'cafe_invites', 'partner_terms_acceptances', 'cafe_closures', 'partner_audit_log'
+]) as t;
 reset role;
 
 -- user 1 sees only their own bookings
@@ -74,6 +89,16 @@ select is_empty($$select id from public.bookings$$, 'a cafe member does not see 
 select is_empty($$select id from public.booking_details$$, 'nor in booking_details');
 select is_empty($$select booking_id from public.booking_seats$$, 'nor their seats');
 select is((select count(*)::integer from public.cafe_members), 1, 'a member sees their own membership row');
+
+-- nor does a membership open the partner tables or the partner view: only the functions read them
+select is_empty(format('select * from public.%I', t), format('a member reads nothing from %s', t))
+from unnest(array[
+  'platform_operators', 'cafe_invites', 'partner_terms_acceptances', 'cafe_closures', 'partner_audit_log'
+]) as t;
+select throws_ok(
+  $$select * from public.partner_booking_details$$,
+  '42501', null, 'partner_booking_details is not readable directly'
+);
 
 -- user 2
 select set_config('request.jwt.claims', '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}', true);

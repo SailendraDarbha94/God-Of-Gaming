@@ -16,6 +16,7 @@ import type { SupabaseEnv } from './env';
  *   The anon key is not what the store protects; that is inlined in the bundle and public anyway.
  * - `autoRefreshToken`, `persistSession` and `detectSessionInUrl: false` are set by
  *   `createNativeClient` in `@gog/data`.
+ * - The session's storage key is fixed, so moving the API to another domain signs nobody out.
  * - Every request goes through the app clock's `fetch`, so the `Date` header of each response keeps
  *   hold expiry and lead-time checks on the server's time, not the phone's (lib/clock.ts).
  * - No `react-native-url-polyfill`: the tutorial no longer installs it and React Native 0.88 ships
@@ -28,6 +29,7 @@ export function createSupabase(config: SupabaseEnv) {
     url: config.url,
     key: config.anonKey,
     storage: AsyncStorage,
+    storageKey: 'gog-player-auth',
     clock,
   });
 

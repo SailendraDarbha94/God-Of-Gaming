@@ -4,7 +4,7 @@ import {
   BOOKING_ERROR_COPY,
   rateChangedNotice,
 } from '@app/features/booking/copy';
-import { effectiveStatus, hasLapsed } from '@app/features/booking/history';
+import { effectiveStatus, hasLapsed, hasStarted } from '@app/features/booking/history';
 import { DEVICE, Phone, Screen, type HeaderProps } from '@board/chrome';
 import { BookingSummary, CancelConfirmation, StatusBadge } from '@board/components/booking';
 import { Countdown, EmptyState, ErrorState, Notice, Skeleton } from '@board/components/shared';
@@ -56,7 +56,7 @@ function BookingView({
   const status = effectiveStatus(booking, now);
   const busy = confirming || cancelling;
   const canConfirm = canTransition(booking.status, 'confirmed');
-  const canCancel = canTransition(booking.status, 'cancelled');
+  const canCancel = canTransition(booking.status, 'cancelled') && !hasStarted(booking, now);
   const rateNotice =
     quoted !== undefined && quoted !== booking.totalPaise
       ? rateChangedNotice(quoted, booking)

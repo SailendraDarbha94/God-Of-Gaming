@@ -24,7 +24,7 @@ const JWT_IN_TEXT = /eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*/g;
 export class PublishableKeyError extends Error {
   constructor(message: string) {
     super(
-      `${message}; apps/web and apps/player take only the anon/publishable key, never the service-role key (ADR 0011)`,
+      `${message}; apps/web, apps/player and apps/partner take only the anon/publishable key, never the service-role key (ADR 0011)`,
     );
     this.name = 'PublishableKeyError';
   }

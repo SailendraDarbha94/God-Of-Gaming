@@ -14,7 +14,7 @@ The research behind the product is in [the report](https://claude.ai/artifact/RJ
 | `packages/domain`                             | `@gog/domain`  | Zod schemas, types and pure rules (prices, slots, opening hours, booking validation). No I/O.                          |
 | `packages/data`                               | `@gog/data`    | Repository interfaces with Supabase and fixture implementations, generated database types, mappers, auth gateway.      |
 | `packages/tsconfig`, `packages/eslint-config` |                | Shared TypeScript and ESLint configuration.                                                                            |
-| `supabase/`                                   |                | Postgres migrations, SQL functions, RLS policies, pgTAP tests, seed, and a no-Docker local shim.                       |
+| `supabase/`                                   |                | Postgres migrations, SQL functions, RLS policies, pgTAP tests, seed, the Send SMS hook, and a no-Docker local shim.    |
 | `scripts/figma-board`                         |                | Draws the player app in Figma from its code: every state of every route, the flow and the tokens (`pnpm board:build`). |
 | `docs/`                                       |                | ADRs, the iteration spec, and design notes (`docs/design`).                                                            |
 
@@ -56,7 +56,7 @@ Run the partner dashboard with sample data, no backend needed, on port 3001 (the
 NEXT_PUBLIC_GOG_DATA_SOURCE=fixtures pnpm dev:partner
 ```
 
-Then open http://localhost:3001. Its environment is described in `apps/partner/.env.example`: everything it reads is public and inlined into the browser bundle, so `next.config.ts` refuses a service-role key before anything is built, and on Vercel it refuses sample data on the production deployment (`docs/spec/09-partner-app.md`).
+Then open http://localhost:3001 and sign in with the code 123456 and a sample number: `99999 00002` owns two cafes, `99999 00003` is on the staff of one, `99999 00009` is the platform operator, and any other number has no cafe. Its environment is described in `apps/partner/.env.example`: everything it reads is public and inlined into the browser bundle, so `next.config.ts` refuses a service-role key before anything is built, and on Vercel it refuses sample data on the production deployment (`docs/spec/09-partner-app.md`).
 
 ## Database
 
@@ -92,17 +92,25 @@ Pointing at a real project: create a Supabase project in `ap-south-1` (Mumbai), 
 
 ## Scripts
 
-`pnpm dev`, `build`, `lint`, `typecheck`, `test`, `check` (lint + typecheck + test), `format`, `format:check`, and the `db:*` scripts above. Every package has `lint` and `typecheck` except the two config-only ones (`@gog/eslint-config` has `lint`, `@gog/tsconfig` has neither); the domain, data, web, player and partner packages have `test` (the player's covers its pure helpers). `pnpm dev:web` and `pnpm dev:partner` start one app each. The partner app also has `check:gate`, which loads its `next.config.ts` once per case to prove the build-time gate. The player app also has `run doctor` (`expo-doctor`; `pnpm doctor` without `run` is pnpm's own command) and `assets` (regenerates the icon PNGs). `board:build`, `board:preview` and `board:check` build, inspect and check the Figma board of the player app; it is a tool to run on demand, outside `pnpm check` and CI ([`scripts/figma-board/README.md`](scripts/figma-board/README.md)).
+`pnpm dev`, `build`, `lint`, `typecheck`, `test`, `check` (lint + typecheck + test), `format`, `format:check`, and the `db:*` scripts above. Every package has `lint` and `typecheck` except the two config-only ones (`@gog/eslint-config` has `lint`, `@gog/tsconfig` has neither); the domain, data, web, player and partner packages have `test` (the player's covers its pure helpers). `pnpm dev:web` and `pnpm dev:partner` start one app each. The partner app also has `check:gate`, which loads its `next.config.ts` once per case to prove the build-time gate. The Send SMS hook (`supabase/functions/send-sms`) is a Deno function outside the workspace: `npx deno@2.1.14 test supabase/functions/send-sms` runs its tests without installing Deno. The player app also has `run doctor` (`expo-doctor`; `pnpm doctor` without `run` is pnpm's own command) and `assets` (regenerates the icon PNGs). `board:build`, `board:preview` and `board:check` build, inspect and check the Figma board of the player app; it is a tool to run on demand, outside `pnpm check` and CI ([`scripts/figma-board/README.md`](scripts/figma-board/README.md)).
 
 ## Testing against a real Supabase stack
 
-`pnpm check` runs the fixture implementations of `@gog/data` and skips the Supabase contract suites. To run those too, point them at a seeded stack (`pnpm db:start` with Docker, or a hosted project with the seed applied) and set `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` (`supabase status -o env` prints both as `API_URL` and `ANON_KEY`); `GOG_TEST_SUPABASE_PHONE` (default `+919999900001`) and `GOG_TEST_SUPABASE_OTP` (default `123456`) must match an `[auth.sms.test_otp]` entry in `supabase/config.toml`. The booking suite holds and then cancels Pixel Den Standard PC seats one week ahead, so use a stack nobody else is booking on. CI does this on every run.
+`pnpm check` runs the fixture implementations of `@gog/data` and skips the Supabase contract suites. To run those too, point them at a seeded stack (`pnpm db:start` with Docker, or a hosted project with the seed applied) and set `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` (`supabase status -o env` prints both as `API_URL` and `ANON_KEY`); the suites sign in with the test numbers below, whose operator needs the statement below too. The booking suite holds and then cancels Pixel Den Standard PC seats one week ahead, so use a stack nobody else is booking on. CI does this on every run.
+
+`supabase/config.toml` has five test numbers that sign in with `123456` on a local stack: a player, a cafe owner, a staff member, someone with no cafe, and an operator (`docs/spec/08-sample-data.md`, Test numbers). The seed invites the owner and the staff member, so they join their cafes at their first sign-in. It never makes anyone an operator (ADR 0014); on a local stack, do that once after the start:
+
+```sh
+npx supabase@2.116.0 db query --local "insert into public.platform_operators (phone) values ('919999900009') on conflict do nothing"
+```
+
+These numbers are public, so never add them to a hosted project; set `GOG_TEST_SUPABASE_PHONE`, `GOG_TEST_SUPABASE_OWNER_PHONE`, `GOG_TEST_SUPABASE_STAFF_PHONE`, `GOG_TEST_SUPABASE_STRANGER_PHONE`, `GOG_TEST_SUPABASE_OPERATOR_PHONE` and `GOG_TEST_SUPABASE_OTP` to that project's own test numbers and code instead.
 
 ## How we work
 
 Read [`CONTRIBUTING.md`](CONTRIBUTING.md). In short: small pull requests, Conventional Commits, CI must pass, decisions go in an ADR, the spec says what to build.
 
-CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `check` scans the pushed commits for secrets (gitleaks), installs with a frozen lockfile, checks formatting, lints, typechecks and tests every package, builds the website and the partner app against fixtures, checks that the partner app's build refuses sample data in production and a service-role key and proves every rule of its build gate case by case, and runs `expo-doctor` against the lockfile's own Expo dependency map; `database` starts the local stack with Supabase CLI 2.116.0, applies the migrations and seed, runs the pgTAP tests, fails if `packages/data/src/database.types.ts` differs from the generated types, and runs the `@gog/data` contract suites against the real PostgREST and GoTrue. A weekly workflow (`.github/workflows/expo-sdk-patches.yml`) reports when Expo has published newer SDK patches than the lockfile has, so a new Expo release never fails a pull request. VS Code users get Prettier on save, ESLint per package and the recommended extensions from `.vscode/`.
+CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `check` scans the pushed commits for secrets (gitleaks), installs with a frozen lockfile, checks formatting, lints, typechecks and tests every package, builds the website and the partner app against fixtures, checks that the partner app's build refuses sample data in production and a service-role key and proves every rule of its build gate case by case, lints and tests the Send SMS hook with Deno, and runs `expo-doctor` against the lockfile's own Expo dependency map; `database` starts the local stack with Supabase CLI 2.116.0, applies the migrations and seed, makes the operator test number an operator, runs the pgTAP tests, fails if `packages/data/src/database.types.ts` differs from the generated types, and runs the `@gog/data` contract suites against the real PostgREST and GoTrue. A weekly workflow (`.github/workflows/expo-sdk-patches.yml`) reports when Expo has published newer SDK patches than the lockfile has, so a new Expo release never fails a pull request. VS Code users get Prettier on save, ESLint per package and the recommended extensions from `.vscode/`.
 
 ## Status
 
