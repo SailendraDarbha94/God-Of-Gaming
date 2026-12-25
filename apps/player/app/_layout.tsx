@@ -12,6 +12,13 @@ import { SessionProvider, useSession } from '../src/providers/SessionProvider';
 void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ fade: true, duration: 300 });
 
+/**
+ * A link that opens the app from closed gets the tabs beneath the screen it names, so a cafe opened
+ * that way has a back button (spec 06 §Deep links). Expo Router reads this export by name and uses
+ * it for links only, not for navigation inside the app.
+ */
+export const unstable_settings = { anchor: '(tabs)' };
+
 const navigationTheme = {
   ...DarkTheme,
   colors: {

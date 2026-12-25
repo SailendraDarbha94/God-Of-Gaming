@@ -14,7 +14,7 @@ export default function NotFoundScreen() {
           message="The link may be out of date."
           actionLabel="Back to Explore"
           onAction={() => {
-            router.replace('/');
+            router.dismissTo('/');
           }}
         />
       </Screen>
