@@ -5,7 +5,7 @@
 -- phone, 5555... joins after being invited, 9999... becomes the operator.
 -- Seed rows: Pixel Den ...301 (live) / Standard PC ...311; Level Up Lounge ...307 (draft).
 begin;
-select plan(61);
+select plan(65);
 
 create function pg_temp.ist_tomorrow(p_time time) returns timestamptz
 language sql stable as $$
@@ -82,6 +82,30 @@ select is(public.is_platform_operator(), false, 'and no longer once the row is d
 reset role;
 delete from public.cafe_members where user_id = '99999999-9999-4999-8999-999999999999';
 delete from public.platform_operators where phone = '919999800004';
+
+-- A password set before the phone was confirmed is cleared when it is (ADR 0018) ----------------------
+insert into auth.users (id, phone, encrypted_password)
+values ('66666666-6666-4666-8666-666666666666', '919999800006', 'set-by-someone');
+update auth.users set email = 'someone@example.com' where id = '66666666-6666-4666-8666-666666666666';
+select is(
+  (select encrypted_password from auth.users where id = '66666666-6666-4666-8666-666666666666'),
+  'set-by-someone', 'an unconfirmed account keeps its password through other changes'
+);
+update auth.users set phone_confirmed_at = now() where id = '66666666-6666-4666-8666-666666666666';
+select is(
+  (select encrypted_password from auth.users where id = '66666666-6666-4666-8666-666666666666'),
+  null, 'confirming the phone clears it'
+);
+select ok(
+  (select phone_confirmed_at = now() from auth.users where id = '66666666-6666-4666-8666-666666666666'),
+  'and the confirmation is stored'
+);
+update auth.users set encrypted_password = 'set-by-the-holder' where id = '66666666-6666-4666-8666-666666666666';
+update auth.users set phone_confirmed_at = now() + interval '1 minute' where id = '66666666-6666-4666-8666-666666666666';
+select is(
+  (select encrypted_password from auth.users where id = '66666666-6666-4666-8666-666666666666'),
+  'set-by-the-holder', 'a password set after the proof is left alone'
+);
 
 -- accept_cafe_invites -------------------------------------------------------------------------------
 -- Pending invites for 1111..., 2222..., 4444... and 5555..., who has no account yet; for 3333... only

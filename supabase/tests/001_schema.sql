@@ -1,6 +1,6 @@
 -- 001: the schema exists as docs/spec/03-database.md describes it.
 begin;
-select plan(114);
+select plan(117);
 
 -- Enums
 select has_enum('public', 'station_kind', 'enum station_kind exists');
@@ -89,8 +89,10 @@ select throws_ok(
 
 -- Profiles are created by the auth.users trigger
 select has_trigger('auth', 'users', 'on_auth_user_created', 'on_auth_user_created trigger exists');
+-- and a password set before the phone was confirmed is cleared by another (ADR 0018)
+select has_trigger('auth', 'users', 'on_auth_phone_confirmed', 'on_auth_phone_confirmed trigger exists');
 
--- Function privileges, the whole matrix (37): Supabase grants every new public function to anon
+-- Function privileges, the whole matrix (39): Supabase grants every new public function to anon
 -- and authenticated by default, so a migration that forgets the revoke would otherwise pass CI.
 select ok(
   has_function_privilege(r, f, 'execute') = expected,
@@ -116,6 +118,8 @@ from (values
   ('authenticated', 'public.handle_new_user()',                                           false),
   ('anon',          'public.set_updated_at()',                                            false),
   ('authenticated', 'public.set_updated_at()',                                            false),
+  ('anon',          'public.clear_unproven_password()',                                   false),
+  ('authenticated', 'public.clear_unproven_password()',                                   false),
   ('anon',          'public.has_phone_number(text)',                                      false),
   ('authenticated', 'public.has_phone_number(text)',                                      false),
   ('anon',          'public.is_otp_session()',                                            false),

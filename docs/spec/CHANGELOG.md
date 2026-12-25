@@ -2,6 +2,17 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — A password set before the phone was proven is cleared
+
+Closes the gap the M1 entry below reports, and amends ADR 0014 with [ADR 0018](../adr/0018-confirming-a-phone-clears-an-earlier-password.md).
+
+- `supabase/migrations/20261117121350_clear_unproven_passwords.sql` — a trigger on `auth.users` clears `encrypted_password` when `phone_confirmed_at` is first set. Why: GoTrue lets anyone register a number with a password and keeps that password when the number's holder later signs in by code. With it, the other person could change the account's phone to their own, confirm that by code, and so hold a code session with the holder's cafe memberships.
+- `supabase/local/shim.sql` — `auth.users` gains `encrypted_password`, which GoTrue's table has.
+- `supabase/tests/001_schema.sql`, `007_partner_identity.sql` — the trigger exists, clears on the first confirmation and at no other time; 318 assertions in all.
+- `docs/spec/03-database.md`, `docs/spec/iteration-2/06-verification.md` (staging repeats the attempt), `docs/adr/`.
+- Evidence (25 December, against GoTrue on the pinned CLI's stack): before, the attempt ended with the owner's two cafes in the other person's session. After, the password is refused at step 3 and registering the number again is refused too, while the owner signs in, signs in again and refreshes as before. The migrations also apply on a plain Postgres 17 with the shim.
+- Not done: not tried on a hosted project. Whether the same account could be reached through an email address added to it was not settled: the local stack has no mail server, and hosted projects keep the Email provider off. Either way it needs the password that this removes.
+
 ## 2026-12-25 — Iteration 2, M1: the database
 
 The first of M1's four parts (`docs/spec/iteration-2/01-scope.md`): everything the partner app needs from the database to sign someone in and show them their cafes. No app calls the new functions yet; the packages and the partner app follow in their own pull requests.
@@ -14,7 +25,7 @@ The first of M1's four parts (`docs/spec/iteration-2/01-scope.md`): everything t
 - `supabase/tests/` — 007 is new, 001, 004 and 005 grow; 311 assertions in all. `packages/data/src/database.types.ts` is regenerated.
 - `docs/spec/03-database.md`, `06-player-app.md`, `08-sample-data.md` — the living specs describe the above.
 - Evidence (25 December, on Linux, with the pinned CLI's full stack in Docker): all eight pgTAP files pass, and ten deliberate breakages of the new functions (no code-session check, no phone confirmation, `<>` for `is distinct from`, a cancel after the start and so on) each fail at least one of them. The booking and catalog contract suites pass against the stack. The four test personas, signed in through GoTrue and calling PostgREST, get what the plan's acceptance says: the owner both cafes, staff one, the stranger none, the operator all seven. That settles the three points the plan left to check: GoTrue's `amr` claim has the shape `is_otp_session` reads, a security-definer function can read `auth.users.phone_confirmed_at`, and PostgREST serves a function that returns `partner_booking_details` although `select` on it is revoked. The migrations and the seed also apply on a plain Postgres 17 with the shim.
-- Found, and not closed here: the code-session check of ADR 0014 does not stop everything it was meant to. Someone who registers a number with a password before its holder first signs in gets no role with that password, as intended. But they can use that session to change the account's phone to their own number and confirm it with their own code. That gives them a code session on the same account, and with it the holder's cafes. Reproduced on the local stack. Nothing is deployed, so nobody is exposed; the fix is a change of its own, because it amends a decision record.
+- Found, and not closed here: the code-session check of ADR 0014 does not stop everything it was meant to. Someone who registers a number with a password before its holder first signs in gets no role with that password, as intended. But they can use that session to change the account's phone to their own number and confirm it with their own code. That gives them a code session on the same account, and with it the holder's cafes. Reproduced on the local stack. Nothing is deployed, so nobody is exposed; the fix is the entry above, a change of its own because it amends a decision record.
 - Not done: nothing here has run on a hosted project, and the player app's change has not been seen on a device.
 
 ## 2026-11-22 — Eight small fixes from the player app findings
