@@ -37,7 +37,8 @@ City          { id: Uuid; slug: Slug; name: string; state: string; isLive: boole
 Area          { id: Uuid; citySlug: Slug; slug: Slug; name: string; lat: number; lng: number }
 OpeningHours  { weekday: Weekday; opensAt: HHMM; closesAt: HHMM; isOvernight: boolean }
 StationTier   { id: Uuid; cafeId: Uuid; kind: StationKind; name: string; description: string | null;
-                hourlyRatePaise: Paise; stationCount: number; specs: Record<string, string>; sortOrder: number }
+                hourlyRatePaise: Paise; stationCount: number; bookableStationCount: number;
+                specs: Record<string, string>; sortOrder: number }
 Game          { id: Uuid; slug: Slug; name: string; kinds: StationKind[] }
 CafeImage     { id: Uuid; url: string; alt: string; sortOrder: number }
 CafeRef       { id: Uuid; slug: Slug; name: string }
@@ -46,8 +47,9 @@ CafeCard      { id: Uuid; slug: Slug; name: string; city: PlaceRef; area: PlaceR
                 kinds: StationKind[]; fromHourlyRatePaise: Paise | null; stationCount: number }
 Cafe          { id: Uuid; slug: Slug; name: string; status: CafeStatus; city: PlaceRef; area: PlaceRef;
                 addressLine: string; lat: number; lng: number; description: string; amenities: string[];
-                whatsapp: string | null; mapsUrl: string | null; images: CafeImage[]; hours: OpeningHours[];
-                tiers: StationTier[]; games: Game[] }
+                whatsapp: string | null; mapsUrl: string | null; appBookingsEnabled: boolean; appNoticeMinutes: number;
+                noShowGraceMinutes: number; images: CafeImage[]; hours: OpeningHours[]; tiers: StationTier[];
+                games: Game[] }
 Promotion     { id: Uuid; slug: Slug; title: string; summary: string; body: string; imageUrl: string | null;
                 cafe: CafeRef | null; citySlug: Slug | null; startsAt: IsoInstant; endsAt: IsoInstant | null;
                 ctaLabel: string | null; ctaUrl: string | null; isFeatured: boolean }
@@ -61,9 +63,9 @@ Booking       { id: Uuid; cafe: CafeRef; tier: { id: Uuid; name: string; kind: S
                 holdExpiresAt: IsoInstant | null; source: BookingSource; seats: BookingSeat[]; createdAt: IsoInstant }
 ```
 
-`Cafe.bookable` is a derived helper, not a field: `isBookable(cafe) = cafe.status === 'live' && cafe.tiers.some(t => t.stationCount > 0)`. `mapsUrlFor(cafe)` is the other derived helper: `cafe.mapsUrl` or, when null, `https://maps.google.com/?q=<lat>,<lng>`, so both apps build the map link the same way.
+`Cafe.bookable` is a derived helper, not a field: `isBookable(cafe) = cafe.status === 'live' && cafe.appBookingsEnabled && cafe.tiers.some(t => t.bookableStationCount > 0)`. A live cafe with app bookings off is listed only (ADR 0016). `stationCount` is the stations in service; `bookableStationCount` those of them the cafe pledges to the app, the most a booking can get. `appNoticeMinutes` and `noShowGraceMinutes` are parsed within `CAFE_BOOKING_RULES`. `mapsUrlFor(cafe)` is the other derived helper: `cafe.mapsUrl` or, when null, `https://maps.google.com/?q=<lat>,<lng>`, so both apps build the map link the same way.
 
-Counts are integers in the schemas: `seatCount`, `stationCount`, `freeSeats` and `sortOrder` are `z.number().int()` (the counts also `.nonnegative()`), so `seatCount: 2.5` fails parsing instead of slipping through the `1 ≤ seats ≤ 10` rule.
+Counts are integers in the schemas: `seatCount`, `stationCount`, `bookableStationCount`, `freeSeats` and `sortOrder` are `z.number().int()` (the counts also `.nonnegative()`), so `seatCount: 2.5` fails parsing instead of slipping through the `1 ≤ seats ≤ 10` rule.
 
 `Booking.cafe`, `Booking.tier` and `BookingSeat.stationLabel` are the names at hold time (copied into `bookings` and `booking_seats`, see `03-database.md`), not live catalog values; `Booking.hourlyRatePaise` is the rate copied at hold time (`bookings.hourly_rate_paise`), so the hold and review screens can show "₹120/hr × 2 h × 3 seats" without re-reading the tier.
 
@@ -96,6 +98,20 @@ CafeInvite         { id: Uuid; phone: string; role: CafeMemberRole; invitedAt: I
 ```
 
 A `PartnerTier` lists every station, inactive and unpledged ones included; the public `StationTier` only counts active ones. `CafeInvite.phone` is stored digits, like `Profile.phone`.
+
+What they send (`partner-inputs.ts`):
+
+```ts
+NewCafeInput       { slug: string; name: string; areaId: string; addressLine: string; lat: number; lng: number }
+CafeDetailsInput   { name: string; areaId: string; addressLine: string; lat: number; lng: number; description: string;
+                     amenities: string[]; whatsapp: string | null /* E.164 */; mapsUrl: string | null }
+TierInput          { id: Uuid | null /* null for a new tier */; kind: StationKind; name: string;
+                     description: string | null; hourlyRatePaise: number; specs: Record<string, string>; sortOrder: number }
+StationInput       { label: string; isAppBookable: boolean }
+InviteInput        { cafeId: Uuid; phone: string /* E.164 */; role: CafeMemberRole }
+```
+
+The schemas hold only the shape, so that a form with an empty area or a malformed slug hears about it together with its other mistakes; the rules are in the validators below.
 
 ## Booking errors
 
@@ -138,9 +154,51 @@ BOOKING_RULES = {
   maxLiveHolds: 3,
   maxUpcomingBookings: 10,
 };
+LISTING_RULES = {
+  cafeNameMin: 2,
+  cafeNameMax: 80,
+  addressMin: 3,
+  addressMax: 200,
+  descriptionMax: 1200,
+  amenitiesMax: 12,
+  mapsUrlMax: 500,
+  mapsUrlPrefixes: [
+    'https://maps.app.goo.gl/',
+    'https://goo.gl/maps/',
+    'https://maps.google.com/',
+    'https://www.google.com/maps',
+    'https://google.com/maps',
+  ],
+  latMin: 6,
+  latMax: 37.5,
+  lngMin: 68,
+  lngMax: 97.5,
+  tierNameMin: 2,
+  tierNameMax: 40,
+  tierDescriptionMax: 300,
+  tierSortOrderMax: 99,
+  hourlyRateMinPaise: 1000,
+  hourlyRateMaxPaise: 500000,
+  specsMaxKeys: 12,
+  specValueMax: 60,
+  stationLabelMax: 16,
+  stationsPerCall: 50,
+  gamesMax: 60,
+};
+CAFE_BOOKING_RULES = {
+  noticeMinMinutes: 30,
+  noticeMaxMinutes: 1440,
+  noticeStepMinutes: 30,
+  noticeDefaultMinutes: 180,
+  graceMinMinutes: 5,
+  graceMaxMinutes: 60,
+  graceDefaultMinutes: 15,
+};
+INVITE_RULES = { expiryDays: 14 };
+PARTNER_TERMS_VERSION = '2026-11-17-draft';
 ```
 
-The same numbers are enforced in `create_booking` in SQL. A pgTAP test and a Vitest test both pin them, so changing one without the other fails CI. `maxLiveHolds` and `maxUpcomingBookings` are the per-account caps (`GG009`, `limit_reached`): one signed-in account may have at most three live holds (`held` with a future `holdExpiresAt`) and at most ten upcoming bookings (confirmed, or live held, with `startsAt` in the future) at once, so no single phone number can hoard a cafe's seats. The numbers are a founder call and bound hoarding only; the Seat Lock fee (spec 01, deferred) remains the real deterrent.
+`BOOKING_RULES` are enforced in `create_booking` in SQL, and the others by the partner functions and the tables' checks. A pgTAP test and a Vitest test both pin each number, so changing one without the other fails CI. `PARTNER_TERMS_VERSION` names the draft terms an owner accepts; counsel's text gets a new version. `maxLiveHolds` and `maxUpcomingBookings` are the per-account caps (`GG009`, `limit_reached`): one signed-in account may have at most three live holds (`held` with a future `holdExpiresAt`) and at most ten upcoming bookings (confirmed, or live held, with `startsAt` in the future) at once, so no single phone number can hoard a cafe's seats. The numbers are a founder call and bound hoarding only; the Seat Lock fee (spec 01, deferred) remains the real deterrent.
 
 ## Pure functions
 
@@ -164,10 +222,17 @@ Opening hours (`openingWindowFor`, `slotStarts` and `AvailabilityRequest.day` ta
 
 Booking rules:
 
-- `validateBookingRequest(req: unknown, now: IsoInstant): Result<BookingRequest, ValidationIssue[]>` — parses with Zod, then checks: duration within rules and a multiple of step; seat count within rules; start is a multiple of 30 minutes in IST; start ≥ now + minLeadMinutes; start ≤ now + maxLeadDays. `ValidationIssue = { path: string; code: ValidationIssueCode; message: string }` with `ValidationIssueCode = 'invalid_shape' | 'duration_out_of_range' | 'duration_not_multiple_of_step' | 'seat_count_out_of_range' | 'start_not_aligned' | 'start_too_soon' | 'start_too_far'`; a shape failure is returned alone, otherwise every failed rule is reported at once, so the apps map issues to copy by `code`, never by message.
+- `validateBookingRequest(req: unknown, now: IsoInstant, options?: { minLeadMinutes?: Minutes }): Result<BookingRequest, ValidationIssue[]>` — `minLeadMinutes` is `effectiveLeadMinutes(cafe)` where the cafe is known, and otherwise the global minimum. It parses with Zod, then checks: duration within rules and a multiple of step; seat count within rules; start is a multiple of 30 minutes in IST; start ≥ now + minLeadMinutes; start ≤ now + maxLeadDays. `ValidationIssue = { path: string; code: ValidationIssueCode; message: string }` with `ValidationIssueCode = 'invalid_shape' | 'duration_out_of_range' | 'duration_not_multiple_of_step' | 'seat_count_out_of_range' | 'start_not_aligned' | 'start_too_soon' | 'start_too_far'`; a shape failure is returned alone, otherwise every failed rule is reported at once, so the apps map issues to copy by `code`, never by message.
+- `effectiveLeadMinutes(cafe): Minutes` — the notice a start at this cafe needs: `max(BOOKING_RULES.minLeadMinutes, cafe.appNoticeMinutes)`, as in `create_booking`.
 - `quote({ hourlyRatePaise, durationMinutes, seatCount }): { perSeatPaise: Paise; totalPaise: Paise }` — `perSeat = Math.round(rate × minutes / 60)`, `total = perSeat × seats`. `Math.round` rounds halves up, which equals SQL `round(numeric)` (ties away from zero) for non-negative values; the test pins odd-paise rates: 8025 paise, 30 min, 1 seat → 4013; 8025, 90 min, 3 seats → 36114 (12037.5 → 12038 × 3).
 - `holdExpiresAt(now: IsoInstant, minutes = BOOKING_RULES.holdMinutes): IsoInstant`
 - `canTransition(from: BookingStatus, to: BookingStatus): boolean` — held → confirmed | cancelled | expired; confirmed → cancelled | completed | no_show; everything else false.
+
+Listing rules (iteration 2):
+
+- `validateNewCafe`, `validateCafeDetails`, `validateTier`, `validateStation`, `validateStationLabels` (the labels of `add_stations`), `validateInvite` and `validateHours`, each `(input: unknown): Result<X, FieldIssue[]>` — what the partner functions refuse with `GG011`, caught before the call. `FieldIssue = { path: string; code: FieldIssueCode; message: string }` with `FieldIssueCode = 'invalid_shape' | 'missing' | 'too_short' | 'too_long' | 'out_of_range' | 'invalid_format' | 'duplicate' | 'not_on_grid'`. As above, a shape failure is returned alone and otherwise every failed rule at once; here `message` is fit to show beside the field. The value is what will be stored: text without the spaces around it, and null for an optional field left blank. A number may be `NaN`, a field left empty, which is `missing`. Lengths count characters as Postgres does, so an emoji is one.
+- `publishChecklist(cafe): PublishRequirement[]` — what still keeps the cafe from being listed, by the names `GG014` uses and in its order: `'owner_terms' | 'hours' | 'stations' | 'live_city' | 'not_suspended'`; empty when it is ready.
+- `previewCafe(cafe: PartnerCafe, games: Game[]): Cafe` — the cafe as the website and the player app would show it once listed; game ids missing from `games` are dropped.
 
 Money and text:
 

@@ -1,4 +1,6 @@
 import { describe } from 'vitest';
+import { systemClock } from '../clock';
+import { createBookingRepository } from '../factory';
 import { describePartnerRepositories, type PartnerPersona } from '../testing/partner-contract';
 import {
   signInToStack,
@@ -22,19 +24,21 @@ describe.skipIf(target === null)(
       if (target === null) {
         throw new Error(SUPABASE_TEST_SKIP_REASON);
       }
-      const persona = async (phone: string): Promise<PartnerPersona> => ({
-        partner: createPartnerRepositories({
-          source: 'supabase',
-          client: await signInToStack(target, phone),
-        }),
-      });
+      const persona = async (phone: string): Promise<PartnerPersona> => {
+        const options = { source: 'supabase', client: await signInToStack(target, phone) } as const;
+        return {
+          partner: createPartnerRepositories(options),
+          booking: createBookingRepository(options),
+          phone,
+        };
+      };
       const [operator, owner, staff, stranger] = await Promise.all([
         persona(target.operatorPhone),
         persona(target.ownerPhone),
         persona(target.staffPhone),
         persona(target.strangerPhone),
       ]);
-      return { operator, owner, staff, stranger };
+      return { operator, owner, staff, stranger, now: systemClock, canPublish: false };
     });
   },
 );

@@ -1,33 +1,17 @@
-import { PartnerError, type PartnerCafe, type PartnerCafeSummary, type Uuid } from '@gog/domain';
+import type { PartnerCafe, PartnerCafeSummary, Uuid } from '@gog/domain';
 import type { AuthSession } from '../auth/gateway';
-import type { Clock } from '../clock';
-import type { SessionReader } from '../fixtures/session-store';
 import { settle } from '../fixtures/settle';
-import {
-  sharedFixtureWorld,
-  type FixtureRepositoryOptions,
-  type FixtureWorld,
-} from '../fixtures/world';
+import { FixturePartnerSource } from './fixture-source';
 import type { AcceptedInvite, PartnerRepository } from './repositories';
 
-/** The partner functions over a fixture world, which holds the rules (ADR 0012). */
-export class FixturePartnerRepository implements PartnerRepository {
-  private readonly world: FixtureWorld;
-  private readonly session: SessionReader;
-  private readonly now: Clock;
-
-  constructor(options: FixtureRepositoryOptions = {}) {
-    this.world = options.world ?? sharedFixtureWorld();
-    this.session = options.session ?? this.world.session;
-    this.now = options.now ?? this.world.now;
-  }
-
+/** `is_platform_operator`, `accept_cafe_invites`, `partner_cafes` and `partner_cafe` over a world (ADR 0012). */
+export class FixturePartnerRepository extends FixturePartnerSource implements PartnerRepository {
   isOperator(): Promise<boolean> {
     return settle(() => this.world.isPlatformOperator(this.requireCaller()));
   }
 
   acceptInvites(): Promise<AcceptedInvite[]> {
-    return settle(() => this.world.acceptInvites(this.requireCaller(), this.now()));
+    return settle(() => this.join(this.requireCaller()));
   }
 
   listMyCafes(): Promise<PartnerCafeSummary[]> {
@@ -35,14 +19,33 @@ export class FixturePartnerRepository implements PartnerRepository {
   }
 
   getCafe(cafeId: Uuid): Promise<PartnerCafe> {
-    return settle(() => this.world.partnerCafe(this.requireCaller(), cafeId));
+    return settle(() => this.world.partnerCafe(this.requireCaller(), cafeId, this.now()));
   }
 
-  private requireCaller(): AuthSession {
-    const session = this.session.get();
-    if (session === null) {
-      throw new PartnerError('auth_required');
+  /**
+   * Every pending invite to the caller's number becomes a membership. Returns the memberships it
+   * created, so someone who is already a member gets nothing for that cafe.
+   */
+  private join({ userId, phone }: AuthSession): AcceptedInvite[] {
+    const now = this.now();
+    if (phone === null) {
+      return [];
     }
-    return session;
+    const pending = this.world.invites.filter(
+      (invite) =>
+        invite.phone === phone &&
+        invite.acceptedAt === null &&
+        invite.revokedAt === null &&
+        Date.parse(invite.expiresAt) > Date.parse(now),
+    );
+    return pending.flatMap((invite) => {
+      const { cafeId, role } = invite;
+      invite.acceptedAt = now;
+      if (this.world.membership(cafeId, userId) !== undefined) {
+        return [];
+      }
+      this.world.memberships.push({ cafeId, role, userId, phone, joinedAt: now });
+      return [{ cafeId, role }];
+    });
   }
 }

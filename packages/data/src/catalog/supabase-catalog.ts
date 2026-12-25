@@ -4,6 +4,7 @@ import {
   type Cafe,
   type CafeCard,
   type City,
+  type Game,
   type Promotion,
   type Slug,
 } from '@gog/domain';
@@ -13,21 +14,22 @@ import type { DataClient } from '../client';
 import { InstantColumn } from '../columns';
 import { dataErrorFromPostgrest } from '../errors';
 import { parseOrThrow, parseRows } from '../parse';
-import { toArea, toCafe, toCafeCard, toCity, toPromotion } from './mappers';
+import { toArea, toCafe, toCafeCard, toCity, toGame, toPromotion } from './mappers';
 import type { CafeFilter, CatalogRepository, PromotionFilter } from './repository';
 
 /**
  * One request per read, RLS does the filtering (spec 04 §Catalog queries). `getCafe` embeds the
- * tiers with their station ids and the mapper counts them: PostgREST aggregates are off on Supabase,
- * so `stations(count)` would error. The area and city embeds are inner joins, so a cafe whose city
+ * tiers with their stations and the mapper counts them: PostgREST aggregates are off on Supabase, so
+ * `stations(count)` would error. The area and city embeds are inner joins, so a cafe whose city
  * is not live (RLS hides its area) reads as not found rather than as an unbuildable `Cafe`.
  */
 const CAFE_SELECT = `
   id, slug, name, status, address_line, lat, lng, description, amenities, whatsapp, maps_url,
+  app_bookings_enabled, app_notice_minutes, no_show_grace_minutes,
   area:areas!inner(slug, name, city:cities!inner(slug, name)),
   images:cafe_images(id, url, alt, sort_order),
   hours:cafe_hours(weekday, opens_at, closes_at, is_overnight),
-  tiers:station_tiers(id, cafe_id, kind, name, description, hourly_rate_paise, specs, sort_order, stations(id)),
+  tiers:station_tiers(id, cafe_id, kind, name, description, hourly_rate_paise, specs, sort_order, stations(id, is_app_bookable)),
   games:cafe_games(game:games(id, slug, name, kinds))
 `;
 
@@ -106,6 +108,17 @@ export class SupabaseCatalogRepository implements CatalogRepository {
       throw dataErrorFromPostgrest('getCafe', error);
     }
     return data === null ? null : toCafe(data);
+  }
+
+  async listGames(): Promise<Game[]> {
+    const { data, error } = await this.client
+      .from('games')
+      .select('id, slug, name, kinds')
+      .order('name');
+    if (error !== null) {
+      throw dataErrorFromPostgrest('listGames', error);
+    }
+    return parseRows(data, 'games').map(toGame).sort(byName);
   }
 
   /** Published (RLS), not ended at `at`; featured first, then by start (the `/events` order). */

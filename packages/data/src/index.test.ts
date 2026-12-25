@@ -25,6 +25,7 @@ const PUBLIC_VALUES = [
   'toCafe',
   'toCafeCard',
   'toCity',
+  'toGame',
   'toPromotion',
   // booking
   'FixtureBookingRepository',

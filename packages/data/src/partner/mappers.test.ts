@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DataError } from '../errors';
-import { toAcceptedInvite, toPartnerCafe, toPartnerCafeSummary } from './mappers';
+import {
+  toAcceptedInvite,
+  toCafeInvite,
+  toCafeMember,
+  toPartnerCafe,
+  toPartnerCafeSummary,
+} from './mappers';
 
 const UUID = '00000000-0000-4000-8000-';
 
@@ -207,6 +213,51 @@ describe('toPartnerCafe', () => {
     ['no document at all', null],
   ])('reports %s as an invalid response', (_name, document) => {
     expect(() => toPartnerCafe(document)).toThrow(
+      expect.objectContaining({ name: 'DataError', code: 'invalid_response' }),
+    );
+  });
+});
+
+describe('toCafeMember and toCafeInvite', () => {
+  const member = {
+    user_id: `${UUID}000000000801`,
+    role: 'staff',
+    display_name: null,
+    phone_last4: '0003',
+    joined_at: '2026-12-25T10:00:00.123456+00:00',
+    is_self: false,
+  };
+  const invite = {
+    invite_id: `${UUID}000000000901`,
+    phone: '919999800021',
+    role: 'owner',
+    invited_at: '2026-12-25T10:00:00+00:00',
+    expires_at: '2027-01-08T10:00:00+00:00',
+  };
+
+  it('maps a row of each function', () => {
+    expect(toCafeMember(member)).toEqual({
+      userId: `${UUID}000000000801`,
+      role: 'staff',
+      displayName: null,
+      phoneLast4: '0003',
+      joinedAt: '2026-12-25T10:00:00.123Z',
+      isSelf: false,
+    });
+    expect(toCafeInvite(invite)).toEqual({
+      id: `${UUID}000000000901`,
+      phone: '919999800021',
+      role: 'owner',
+      invitedAt: '2026-12-25T10:00:00Z',
+      expiresAt: '2027-01-08T10:00:00Z',
+    });
+  });
+
+  it.each([
+    ['a whole number instead of its last four digits', { phone_last4: '919999900003' }],
+    ['a role only an operator has', { role: 'operator' }],
+  ])('reports a member with %s as an invalid response', (_name, change) => {
+    expect(() => toCafeMember({ ...member, ...change })).toThrow(
       expect.objectContaining({ name: 'DataError', code: 'invalid_response' }),
     );
   });

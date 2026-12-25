@@ -2,6 +2,18 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Iteration 2, M2: the listing rules in the shared packages
+
+The third of M2's six parts: what the apps need to edit, check and publish a listing, on sample data and on Supabase alike.
+
+- `packages/domain/src/partner-inputs.ts` (new) — the inputs of the listing and membership functions with a validator each, which report what the database would refuse, field by field and in words a form can show. `listing-rules.ts` (new) — `publishChecklist` and `previewCafe`. `constants.ts` — `LISTING_RULES`, `CAFE_BOOKING_RULES`, `INVITE_RULES`, `PARTNER_TERMS_VERSION`.
+- `packages/domain/src/entities.ts`, `booking.ts` — `Cafe` carries the app-bookings switch, the notice and the grace period, `StationTier` the count of pledged stations; `isBookable` needs the switch and a pledged station; `effectiveLeadMinutes`, and `validateBookingRequest` takes it.
+- `packages/data/src/partner/` — `ListingRepository` and `MembershipRepository`, for Supabase and for fixtures. `catalog/` — the new public fields and `listGames`. `booking/fixture-booking.ts` — sample bookings now follow the cafe's own rules, as the database's do.
+- Differs from the plan (`iteration-2/04-packages.md`): the schemas of `NewCafeInput` and `CafeDetailsInput` take any text for the slug and the area, because a malformed one would otherwise be reported alone, without the form's other mistakes. `validateStationLabels` is added, for "Add stations". What only M4 and M6 use (closures, booking rules, counter blocks, images, `appBookingsChecklist`, `approvalChecklist`) waits for them.
+- `docs/spec/02-domain-model.md`, `04-packages.md`, `README.md` — describe the above.
+- Evidence (25 December): one contract suite of 38 partner cases runs against the fixtures and against the pinned CLI's stack and passes on both, so the two answer alike, error codes included; on the stack it was run twice in a row to show that it cleans up after itself. The stack run skips publishing, which cannot be undone there; pgTAP 008 covers it. 28 deliberate breakages of the fixture repositories each fail a test.
+- Not done: the apps do not show any of this yet. Nothing has run on a hosted project.
+
 ## 2026-12-25 — Iteration 2, M2: bookings follow the cafe's rules
 
 The second of M2's six parts: the database now honours what a cafe decides about app bookings (ADR 0016).

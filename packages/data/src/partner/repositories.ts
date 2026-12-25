@@ -1,4 +1,19 @@
-import type { CafeMemberRole, PartnerCafe, PartnerCafeSummary, Uuid } from '@gog/domain';
+import type {
+  CafeDetailsInput,
+  CafeInvite,
+  CafeMember,
+  CafeMemberRole,
+  CafeStatus,
+  InviteInput,
+  NewCafeInput,
+  OpeningHours,
+  PartnerCafe,
+  PartnerCafeSummary,
+  Slug,
+  StationInput,
+  TierInput,
+  Uuid,
+} from '@gog/domain';
 
 /** A membership that accepting an invite created. */
 export interface AcceptedInvite {
@@ -20,6 +35,58 @@ export interface PartnerRepository {
   getCafe(cafeId: Uuid): Promise<PartnerCafe>;
 }
 
+/**
+ * What a cafe looks like and whether it is listed: owners and operators, unless a method says
+ * otherwise. Without a role at the cafe every call is `not_found`, with another role `forbidden`; input
+ * that breaks a rule is `invalid_input`, which the validators of `@gog/domain` catch first. Writes return
+ * ids and never the cafe: read it again with `getCafe`.
+ */
+export interface ListingRepository {
+  /** Operators only: a draft with no hours, stations or members. `conflict` when the slug is taken. */
+  createCafe(input: NewCafeInput): Promise<Uuid>;
+  /** Operators only, and only before the first publish (`invalid_state` after it). */
+  setSlug(cafeId: Uuid, slug: Slug): Promise<void>;
+  updateDetails(cafeId: Uuid, input: CafeDetailsInput): Promise<void>;
+  /** Creates the tier when `input.id` is null. `conflict` when another tier of the cafe has the name. */
+  saveTier(cafeId: Uuid, input: TierInput): Promise<Uuid>;
+  /** `conflict` once the tier has ever been booked. */
+  deleteTier(tierId: Uuid): Promise<void>;
+  /** New stations are in service and not pledged to the app. */
+  addStations(tierId: Uuid, labels: string[]): Promise<Uuid[]>;
+  /** The label and the pledge. */
+  updateStation(stationId: Uuid, input: StationInput): Promise<void>;
+  /** `conflict` once the station has ever been booked. */
+  deleteStation(stationId: Uuid): Promise<void>;
+  /** Replaces the week. `conflict`, and nothing changes, when a booking would fall outside it. */
+  setHours(cafeId: Uuid, hours: OpeningHours[]): Promise<void>;
+  setGames(cafeId: Uuid, gameIds: Uuid[]): Promise<void>;
+  /** Owners only: an operator cannot accept for a cafe. */
+  acceptTerms(cafeId: Uuid, version: string): Promise<void>;
+  /**
+   * Draft to live (operators only), live to paused and back. `not_ready` when `publishChecklist` is not
+   * clear, `invalid_state` for any other change.
+   */
+  setStatus(cafeId: Uuid, status: CafeStatus): Promise<void>;
+}
+
+/** Who works at a cafe: owners and operators, except that anyone may remove themselves. */
+export interface MembershipRepository {
+  /** Owners first, then by joining date. */
+  listMembers(cafeId: Uuid): Promise<CafeMember[]>;
+  /** Those still pending: not accepted, revoked or expired. */
+  listInvites(cafeId: Uuid): Promise<CafeInvite[]>;
+  /** `conflict` when the number belongs to a member or already has a pending invite. */
+  invite(input: InviteInput): Promise<Uuid>;
+  /** `invalid_state` once it was accepted or revoked. */
+  revokeInvite(inviteId: Uuid): Promise<void>;
+  /** Only an operator removes another owner; nobody removes the last one (`last_owner`). */
+  removeMember(cafeId: Uuid, userId: Uuid): Promise<void>;
+  /** Only an operator demotes another owner; nobody demotes the last one (`last_owner`). */
+  setMemberRole(cafeId: Uuid, userId: Uuid, role: CafeMemberRole): Promise<void>;
+}
+
 export interface PartnerRepositories {
   partner: PartnerRepository;
+  listing: ListingRepository;
+  membership: MembershipRepository;
 }

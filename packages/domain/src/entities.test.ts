@@ -55,6 +55,7 @@ const tier: StationTier = {
   description: 'RTX 4060, 165 Hz',
   hourlyRatePaise: 8000,
   stationCount: 12,
+  bookableStationCount: 8,
   specs: { gpu: 'RTX 4060', refresh: '165 Hz' },
   sortOrder: 0,
 };
@@ -82,6 +83,9 @@ const cafe: Cafe = {
   amenities: ['ac', 'food', 'late-night'],
   whatsapp: '+919999900101',
   mapsUrl: 'https://maps.google.com/?q=12.9352,77.6245',
+  appBookingsEnabled: true,
+  appNoticeMinutes: 180,
+  noShowGraceMinutes: 15,
   images: [image],
   hours,
   tiers: [tier],
@@ -194,27 +198,19 @@ describe('entity schemas', () => {
 });
 
 describe('isBookable', () => {
-  it('is true for a live cafe with at least one station', () => {
+  it('is true for a listed cafe that takes app bookings and has a pledged station', () => {
     expect(isBookable(cafe)).toBe(true);
   });
 
-  it('is true when only one of several tiers has stations', () => {
-    const empty: StationTier = {
-      ...tier,
-      id: TIER_ID,
-      name: 'VR Bay',
-      kind: 'vr',
-      stationCount: 0,
-    };
-    expect(isBookable({ ...cafe, tiers: [empty, tier] })).toBe(true);
-  });
-
-  it('is false when every tier has zero stations', () => {
-    expect(isBookable({ ...cafe, tiers: [{ ...tier, stationCount: 0 }] })).toBe(false);
-  });
-
-  it('is false without tiers', () => {
+  it('needs only one tier with a pledged station', () => {
+    const unpledged: StationTier = { ...tier, name: 'VR Bay', kind: 'vr', bookableStationCount: 0 };
+    expect(isBookable({ ...cafe, tiers: [unpledged, tier] })).toBe(true);
+    expect(isBookable({ ...cafe, tiers: [unpledged] })).toBe(false);
     expect(isBookable({ ...cafe, tiers: [] })).toBe(false);
+  });
+
+  it('is false for a listed cafe that does not take app bookings', () => {
+    expect(isBookable({ ...cafe, appBookingsEnabled: false })).toBe(false);
   });
 
   it.each(['draft', 'paused'] as const)('is false when the cafe is %s', (status) => {

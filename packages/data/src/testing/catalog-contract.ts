@@ -1,7 +1,8 @@
 import { Cafe, CafeCard, isBookable, Promotion, type IsoInstant } from '@gog/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CatalogRepository } from '../catalog/repository';
-import { fixtureId } from '../fixtures/bengaluru';
+import { byName } from '../by-name';
+import { bengaluru, fixtureId } from '../fixtures/bengaluru';
 
 export type CatalogFactory = () => CatalogRepository | Promise<CatalogRepository>;
 
@@ -171,6 +172,9 @@ export function describeCatalogRepository(name: string, factory: CatalogFactory)
           amenities: ['ac', 'food', 'late-night'],
           whatsapp: null,
           mapsUrl: 'https://maps.google.com/?q=12.9352,77.6245',
+          appBookingsEnabled: true,
+          appNoticeMinutes: 30,
+          noShowGraceMinutes: 15,
         });
         expect(cafe.description.startsWith('A 24-seat PC and PS5 cafe on 5th Block')).toBe(true);
 
@@ -213,6 +217,7 @@ export function describeCatalogRepository(name: string, factory: CatalogFactory)
           description: 'Everyday competitive PCs on 165 Hz monitors.',
           hourlyRatePaise: 8000,
           stationCount: 12,
+          bookableStationCount: 12,
           specs: { gpu: 'RTX 4060', refresh_rate: '165 Hz' },
           sortOrder: 0,
         });
@@ -258,12 +263,25 @@ export function describeCatalogRepository(name: string, factory: CatalogFactory)
         });
       });
 
+      it('gives the longer notice of Clutch Arena', async () => {
+        const cafe = await repository.getCafe('clutch-arena-marathahalli');
+        expect(cafe).toMatchObject({ appBookingsEnabled: true, appNoticeMinutes: 180 });
+      });
+
       it('returns null for an unknown slug', async () => {
         expect(await repository.getCafe('no-such-cafe')).toBeNull();
       });
 
       it('returns null for a cafe that is not live', async () => {
         expect(await repository.getCafe('level-up-btm')).toBeNull();
+      });
+    });
+
+    describe('listGames', () => {
+      it('lists every game by name, those no listed cafe offers included', async () => {
+        const games = await repository.listGames();
+        expect(games).toEqual([...bengaluru.games].sort(byName));
+        expect(games).toHaveLength(16);
       });
     });
 
