@@ -10,6 +10,13 @@ language sql stable as $$
   select (((now() at time zone 'Asia/Kolkata')::date + 1) + p_time) at time zone 'Asia/Kolkata'
 $$;
 
+-- The next calendar day with the given weekday (0 = Sunday), strictly after today in IST.
+create function pg_temp.ist_next_weekday(p_dow integer) returns date
+language sql stable as $$
+  select (now() at time zone 'Asia/Kolkata')::date
+         + ((p_dow - extract(dow from (now() at time zone 'Asia/Kolkata')::date)::integer + 6) % 7 + 1)
+$$;
+
 insert into auth.users (id, phone)
 values ('11111111-1111-4111-8111-111111111111', '919999900001');
 
@@ -29,8 +36,9 @@ select is(
   timestamptz '2026-11-21 01:00:00+05:30',
   'the last start ends exactly at closing, past midnight'
 );
+-- A Friday still ahead: a start in the past, or inside the cafe's notice, has no free seats.
 select is(
-  (select min(free_seats) from public.get_availability('00000000-0000-4000-8000-000000000311', date '2026-11-20')),
+  (select min(free_seats) from public.get_availability('00000000-0000-4000-8000-000000000311', pg_temp.ist_next_weekday(5))),
   12,
   'every station is free when there are no bookings'
 );

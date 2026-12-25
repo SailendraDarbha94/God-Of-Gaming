@@ -2,6 +2,16 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Iteration 2, M2: bookings follow the cafe's rules
+
+The second of M2's six parts: the database now honours what a cafe decides about app bookings (ADR 0016).
+
+- `supabase/migrations/20261117121700_booking_functions_partner_rules.sql` — `create_booking` refuses a cafe with app bookings off (`GG006`), a start inside the cafe's notice (`GG002`) and a session that meets a closure (`GG003`); it allocates pledged stations only, copies the grace period into the booking, and checks hours and closures again once it holds the tier's lock. `get_availability` shows the same: no rows when app bookings are off, 0 free seats inside the notice and over a closure, and pledged stations only. Signatures, return types and grants are unchanged.
+- `supabase/tests/010_app_inventory.sql` (17 new assertions), `006_availability.sql` (the full count is read on the next Friday instead of 20 November 2026, whose starts are now in the past and so have no free seats).
+- `docs/spec/03-database.md` (Tables; Functions; Tests) — describes the above.
+- Evidence (25 December, on the pinned CLI's stack): all nine pgTAP files pass (568 assertions), and 17 deliberate breakages of the two functions each fail at least one. A closure, and a change of hours, committed while a hold waited for the lock each made the hold fail with `GG003`. The contract suites pass against the stack.
+- Not done: the apps do not explain the new refusals yet, and the fixtures do not apply the rules; those are the next two parts. Nothing has run on a hosted project.
+
 ## 2026-12-25 — Iteration 2, M2: the listing database
 
 The first of M2's six parts (`docs/spec/iteration-2/01-scope.md`): what the database needs so that an operator can create a draft cafe, its owner can edit it and manage its team, and it can be published. No app calls these functions yet.
