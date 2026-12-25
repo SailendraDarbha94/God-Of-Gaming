@@ -23,7 +23,10 @@ function Tab<T extends string>({ href, label }: { href: Route<T>; label: string 
   );
 }
 
-/** The way around a cafe, to the pages this role can open: tabs under the header, and on a phone a bar at the bottom, by the thumb. */
+/**
+ * The way around a cafe, to the pages this role can open: tabs under the header, and on a phone a bar at
+ * the bottom, by the thumb.
+ */
 export function CafeNav() {
   const { cafe } = useCurrentCafe();
   if (cafe === null) {
