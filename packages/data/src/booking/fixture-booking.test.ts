@@ -1,10 +1,11 @@
-import { BookingError, type IsoInstant } from '@gog/domain';
+import type { IsoInstant } from '@gog/domain';
 import { describe, expect, it } from 'vitest';
 import { userIdForPhone } from '../auth/fixture-auth';
 import type { Clock } from '../clock';
 import { instantFromEpochMs } from '../columns';
 import { fixtureId } from '../fixtures/bengaluru';
 import { FixtureSessionStore } from '../fixtures/session-store';
+import { createFixtureWorld } from '../fixtures/world';
 import { describeBookingRepository } from '../testing/booking-contract';
 import { FixtureBookingRepository } from './fixture-booking';
 
@@ -37,11 +38,12 @@ function signedIn(): FixtureSessionStore {
 
 describeBookingRepository('FixtureBookingRepository', () => {
   const clock = new FakeClock(START);
+  const world = createFixtureWorld({ now: clock.now, session: signedIn() });
   return {
-    repository: new FixtureBookingRepository({ now: clock.now, session: signedIn() }),
+    repository: new FixtureBookingRepository({ world }),
     now: clock.now,
     advanceMinutes: clock.advance,
-    signedOut: new FixtureBookingRepository({ now: clock.now, session: new FixtureSessionStore() }),
+    signedOut: new FixtureBookingRepository({ world, session: new FixtureSessionStore() }),
   };
 });
 
@@ -56,10 +58,8 @@ describe('FixtureBookingRepository specifics', () => {
   };
 
   it('allocates the lowest labels first with deterministic ids', async () => {
-    const repository = new FixtureBookingRepository({
-      now: new FakeClock(START).now,
-      session: signedIn(),
-    });
+    const world = createFixtureWorld({ now: new FakeClock(START).now, session: signedIn() });
+    const repository = new FixtureBookingRepository({ world });
     const first = await repository.createHold(request);
     const second = await repository.createHold({ ...request, seatCount: 1 });
     expect(first.id).toBe(fixtureId(900001));
@@ -73,7 +73,8 @@ describe('FixtureBookingRepository specifics', () => {
 
   it('lets a lapsed hold free its seats for the next squad', async () => {
     const clock = new FakeClock(START);
-    const repository = new FixtureBookingRepository({ now: clock.now, session: signedIn() });
+    const world = createFixtureWorld({ now: clock.now, session: signedIn() });
+    const repository = new FixtureBookingRepository({ world });
     await repository.createHold({ ...request, seatCount: 10 });
     await repository.createHold({ ...request, seatCount: 2 });
     await expect(repository.createHold({ ...request, seatCount: 1 })).rejects.toMatchObject({
@@ -86,18 +87,18 @@ describe('FixtureBookingRepository specifics', () => {
     );
   });
 
-  it('keeps bookings of different users apart', async () => {
-    const clock = new FakeClock(START);
-    const alice = signedIn();
+  it('keeps bookings of different users apart in one world', async () => {
+    const world = createFixtureWorld({ now: new FakeClock(START).now, session: signedIn() });
     const bob = new FixtureSessionStore();
     bob.set({ userId: userIdForPhone('919999900002'), phone: '919999900002', expiresAt: null });
-    const asAlice = new FixtureBookingRepository({ now: clock.now, session: alice });
+    const asAlice = new FixtureBookingRepository({ world });
     const held = await asAlice.createHold(request);
 
-    // Bob shares no store with Alice here, so he sees nothing of hers and cannot touch it.
-    const asBob = new FixtureBookingRepository({ now: clock.now, session: bob });
+    const asBob = new FixtureBookingRepository({ world, session: bob });
     expect(await asBob.listMine()).toEqual([]);
-    await expect(asBob.confirm(held.id)).rejects.toBeInstanceOf(BookingError);
+    await expect(asBob.confirm(held.id)).rejects.toMatchObject({ code: 'not_found' });
+    const next = await asBob.createHold({ ...request, seatCount: 1 });
+    expect(next.seats.map((seat) => seat.stationLabel)).toEqual(['STD-03']);
     expect(await asAlice.listMine()).toHaveLength(1);
   });
 });

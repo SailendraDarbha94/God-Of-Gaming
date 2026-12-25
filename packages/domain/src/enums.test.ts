@@ -4,7 +4,9 @@ import {
   amenityLabel,
   BookingSource,
   BookingStatus,
+  CafeMemberRole,
   CafeStatus,
+  PartnerRole,
   STATION_KIND_LABELS,
   StationKind,
 } from './enums';
@@ -62,6 +64,13 @@ describe('STATION_KIND_LABELS', () => {
     ['other', 'Other'],
   ] as const)('labels %s as %s', (kind, label) => {
     expect(STATION_KIND_LABELS[kind]).toBe(label);
+  });
+});
+
+describe('CafeMemberRole and PartnerRole', () => {
+  it('mirror cafe_member_role and what cafe_role() returns', () => {
+    expect(CafeMemberRole.options).toEqual(['owner', 'staff']);
+    expect(PartnerRole.options).toEqual(['owner', 'staff', 'operator']);
   });
 });
 

@@ -75,7 +75,7 @@ Descriptions: two or three sentences each, plain, no superlatives. Give each caf
 
 ### A draft cafe
 
-Level Up Lounge (`…-000000000307`, slug `level-up-btm`) is a `draft`, so only its own people and an operator see it. BTM Layout, 16th Main, BTM Layout 2nd Stage (fictional); amenities `ac`, `food`; hours daily 11:00–23:00; games valorant, counter-strike-2, ea-sports-fc-26, gta-v; no images. App bookings off, notice 180, grace 15 (the defaults), never published or approved. Tiers: Standard PC (`…-000000000371`) · pc · 70 · RTX 4060, 144 Hz, with `STD-01` to `STD-06`, of which the first two are pledged and the last is inactive; PS5 (`…-000000000372`) · ps5 · 130 · 4K TV, with `PS5-01` and `PS5-02`, not pledged. It is in the seed only: the fixtures of `@gog/data` hold what an anonymous reader may see.
+Level Up Lounge (`…-000000000307`, slug `level-up-btm`) is a `draft`, so only its own people and an operator see it. BTM Layout, 16th Main, BTM Layout 2nd Stage (fictional); amenities `ac`, `food`; hours daily 11:00–23:00; games valorant, counter-strike-2, ea-sports-fc-26, gta-v; no images. App bookings off, notice 180, grace 15 (the defaults), never published or approved. Tiers: Standard PC (`…-000000000371`) · pc · 70 · RTX 4060, 144 Hz, with `STD-01` to `STD-06`, of which the first two are pledged and the last is inactive; PS5 (`…-000000000372`) · ps5 · 130 · 4K TV, with `PS5-01` and `PS5-02`, not pledged. In `@gog/data` it lives in the fixture world (`fixtures/world.ts`), with the invites below: the public dataset (`fixtures/bengaluru.ts`) holds only what an anonymous reader may see.
 
 ## Test numbers
 
@@ -90,6 +90,8 @@ Entries of `[auth.sms.test_otp]` in `supabase/config.toml`, each with the code `
 | Operator | `+919999900009` | operator, once its row is inserted by hand (`README.md`, "Testing against a real Supabase stack"); never seeded (ADR 0014) |
 
 The seeded invites are pending, name no inviter, and expire on 2099-12-31 23:59 IST, so a long-lived local stack keeps its personas; an invite made in the app expires after 14 days.
+
+On fixtures any number signs in with `123456`, and these five behave as the table says; the operator is built in there.
 
 ## Promotions, ids `…-0000000004NN`
 

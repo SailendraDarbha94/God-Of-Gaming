@@ -1,3 +1,4 @@
+import { INDIA_DIAL_CODE, normaliseIndianMobileInput, toIndianMobileE164 } from '@gog/domain';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
@@ -5,7 +6,6 @@ import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import { Text } from '../../components/Text';
 import { colors, radii, spacing, touchTarget, typeScale } from '../../lib/theme';
-import { INDIA_DIAL_CODE, normaliseIndianMobileInput, toIndianMobileE164 } from './phone';
 
 export interface PhoneFormProps {
   pending: boolean;

@@ -20,6 +20,8 @@ const PUBLIC_VALUES = [
   'CafeStatus',
   'BookingStatus',
   'BookingSource',
+  'CafeMemberRole',
+  'PartnerRole',
   'STATION_KIND_LABELS',
   'AMENITY_LABELS',
   'amenityLabel',
@@ -51,6 +53,26 @@ const PUBLIC_VALUES = [
   // errors
   'BookingErrorCode',
   'BookingError',
+  // partner
+  'Station',
+  'PartnerTier',
+  'CafeClosure',
+  'TermsAcceptance',
+  'PartnerArea',
+  'PartnerCafe',
+  'PartnerCafeSummary',
+  'CafeMember',
+  'CafeInvite',
+  // partner errors
+  'PartnerErrorCode',
+  'PartnerError',
+  // phone
+  'INDIA_DIAL_CODE',
+  'normaliseIndianMobileInput',
+  'toIndianMobileE164',
+  'phoneDigits',
+  'formatPhoneDigits',
+  'containsPhoneNumber',
   // result
   'ok',
   'err',
@@ -119,6 +141,11 @@ describe('@gog/domain public surface', () => {
       'formatHourlyRate',
       'formatCount',
       'slugify',
+      'normaliseIndianMobileInput',
+      'toIndianMobileE164',
+      'phoneDigits',
+      'formatPhoneDigits',
+      'containsPhoneNumber',
     ] as const;
     for (const name of functions) {
       expect(typeof domain[name]).toBe('function');

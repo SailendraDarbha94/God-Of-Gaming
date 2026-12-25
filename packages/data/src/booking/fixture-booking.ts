@@ -12,39 +12,28 @@ import {
   type AvailabilitySlot,
   type BookingRequest,
   type BookingSeat,
-  type Cafe,
   type IsoInstant,
-  type StationTier,
+  type PartnerTier,
+  type Station,
   type Uuid,
 } from '@gog/domain';
-import { systemClock, type Clock } from '../clock';
+import type { Clock } from '../clock';
 import { instantFromEpochMs } from '../columns';
-import {
-  bengaluru,
-  fixtureId,
-  type FixtureDataset,
-  type FixtureStation,
-} from '../fixtures/bengaluru';
-import { sharedFixtureSession, type SessionReader } from '../fixtures/session-store';
+import type { SessionReader } from '../fixtures/session-store';
 import { settle } from '../fixtures/settle';
+import {
+  releaseSeats,
+  sharedFixtureWorld,
+  type FixtureCafe,
+  type FixtureRepositoryOptions,
+  type FixtureWorld,
+} from '../fixtures/world';
 import { parseAvailabilityRequest } from './availability-request';
 import type { BookingRepository } from './repository';
 
-export interface FixtureBookingOptions {
-  now?: Clock;
-  /** Who is calling; defaults to the store the fixture auth gateway writes. */
-  session?: SessionReader;
-  data?: FixtureDataset;
-}
-
-interface StoredBooking {
-  userId: Uuid;
-  booking: Booking;
-}
-
 interface LocatedTier {
-  cafe: Cafe;
-  tier: StationTier;
+  cafe: FixtureCafe;
+  tier: PartnerTier;
 }
 
 /**
@@ -53,19 +42,18 @@ interface LocatedTier {
  * both implementations: the same checks in the same order with the same error codes, the per-caller
  * caps of `BOOKING_RULES`, station counts and overlaps honoured, lowest labels allocated first,
  * prices from the domain `quote`, and a sweep of lapsed holds before every operation (what pg_cron
- * plus lazy expiry achieve in SQL). Ids are deterministic (`…-000000900001`, `…-000000900002`, …).
+ * plus lazy expiry achieve in SQL). The bookings live in the fixture world, which the partner
+ * repositories read too.
  */
 export class FixtureBookingRepository implements BookingRepository {
-  private readonly now: Clock;
+  private readonly world: FixtureWorld;
   private readonly session: SessionReader;
-  private readonly data: FixtureDataset;
-  private readonly bookings = new Map<Uuid, StoredBooking>();
-  private sequence = 0;
+  private readonly now: Clock;
 
-  constructor(options: FixtureBookingOptions = {}) {
-    this.now = options.now ?? systemClock;
-    this.session = options.session ?? sharedFixtureSession;
-    this.data = options.data ?? bengaluru;
+  constructor(options: FixtureRepositoryOptions = {}) {
+    this.world = options.world ?? sharedFixtureWorld();
+    this.session = options.session ?? this.world.session;
+    this.now = options.now ?? this.world.now;
   }
 
   getAvailability(request: AvailabilityRequest): Promise<AvailabilitySlot[]> {
@@ -92,7 +80,7 @@ export class FixtureBookingRepository implements BookingRepository {
         return [];
       }
       this.sweep();
-      return [...this.bookings.values()]
+      return [...this.world.bookings.values()]
         .filter((stored) => stored.userId === userId)
         .map((stored) => stored.booking)
         .sort(
@@ -112,7 +100,7 @@ export class FixtureBookingRepository implements BookingRepository {
     if (located?.cafe.status !== 'live') {
       return [];
     }
-    const stations = this.stationsOf(located.tier.id);
+    const stations = stationsOf(located.tier);
     return slotStarts(located.cafe.hours, day, { durationMinutes, stepMinutes }).map(
       (startsAt) => ({
         startsAt,
@@ -137,7 +125,7 @@ export class FixtureBookingRepository implements BookingRepository {
     const startsAt = instantFromEpochMs(Date.parse(validated.value.startsAt));
     const endsAt = addMinutes(startsAt, durationMinutes);
 
-    const cafe = this.data.cafes.find((candidate) => candidate.id === cafeId);
+    const cafe = this.world.cafes.find((candidate) => candidate.id === cafeId);
     if (cafe?.status !== 'live') {
       throw new BookingError('cafe_not_bookable', 'cafe is not bookable');
     }
@@ -151,7 +139,7 @@ export class FixtureBookingRepository implements BookingRepository {
 
     // Step 5: per-caller caps, checked in the same order as SQL so error precedence matches.
     this.sweep();
-    const mine = [...this.bookings.values()]
+    const mine = [...this.world.bookings.values()]
       .filter((stored) => stored.userId === userId)
       .map((stored) => stored.booking);
     const nowMs = Date.parse(now);
@@ -171,16 +159,13 @@ export class FixtureBookingRepository implements BookingRepository {
       throw new BookingError('limit_reached', 'too many upcoming bookings');
     }
 
-    const stations = this.freeStations(this.stationsOf(tier.id), startsAt, endsAt).slice(
-      0,
-      seatCount,
-    );
+    const stations = this.freeStations(stationsOf(tier), startsAt, endsAt).slice(0, seatCount);
     if (stations.length < seatCount) {
       throw new BookingError('not_enough_seats', 'not enough free seats');
     }
 
     const booking = Booking.parse({
-      id: this.nextId(),
+      id: this.world.nextBookingId(),
       cafe: { id: cafe.id, slug: cafe.slug, name: cafe.name },
       tier: { id: tier.id, name: tier.name, kind: tier.kind },
       status: 'held',
@@ -200,7 +185,7 @@ export class FixtureBookingRepository implements BookingRepository {
       })),
       createdAt: now,
     });
-    this.bookings.set(booking.id, { userId, booking });
+    this.world.bookings.set(booking.id, { userId, booking });
     return Booking.parse(booking);
   }
 
@@ -208,7 +193,7 @@ export class FixtureBookingRepository implements BookingRepository {
   private confirmHold(bookingId: Uuid): Booking {
     const userId = this.requireUser();
     this.sweep();
-    const stored = this.bookings.get(bookingId);
+    const stored = this.world.bookings.get(bookingId);
     if (stored?.userId !== userId) {
       throw new BookingError('not_found', 'booking not found');
     }
@@ -228,7 +213,7 @@ export class FixtureBookingRepository implements BookingRepository {
   private cancelBooking(bookingId: Uuid): Booking {
     const userId = this.requireUser();
     this.sweep();
-    const stored = this.bookings.get(bookingId);
+    const stored = this.world.bookings.get(bookingId);
     if (stored?.userId !== userId) {
       throw new BookingError('not_found', 'booking not found');
     }
@@ -247,20 +232,8 @@ export class FixtureBookingRepository implements BookingRepository {
     return Booking.parse(stored.booking);
   }
 
-  /** `expire_holds`: lapsed holds become `expired` and their seats are released. */
   private sweep(): void {
-    const now = this.now();
-    const nowMs = Date.parse(now);
-    for (const stored of this.bookings.values()) {
-      const { booking } = stored;
-      if (
-        booking.status === 'held' &&
-        booking.holdExpiresAt !== null &&
-        Date.parse(booking.holdExpiresAt) <= nowMs
-      ) {
-        stored.booking = { ...booking, status: 'expired', seats: releaseSeats(booking.seats, now) };
-      }
-    }
+    this.world.expireHolds(this.now());
   }
 
   private requireUser(): Uuid {
@@ -272,7 +245,7 @@ export class FixtureBookingRepository implements BookingRepository {
   }
 
   private locateTier(tierId: Uuid): LocatedTier | null {
-    for (const cafe of this.data.cafes) {
+    for (const cafe of this.world.cafes) {
       const tier = cafe.tiers.find((candidate) => candidate.id === tierId);
       if (tier !== undefined) {
         return { cafe, tier };
@@ -281,18 +254,7 @@ export class FixtureBookingRepository implements BookingRepository {
     return null;
   }
 
-  /** Active stations of a tier, lowest label first (the allocation order of `create_booking`). */
-  private stationsOf(tierId: Uuid): FixtureStation[] {
-    return this.data.stations
-      .filter((station) => station.tierId === tierId && station.isActive)
-      .sort((a, b) => a.label.localeCompare(b.label, 'en'));
-  }
-
-  private freeStations(
-    stations: FixtureStation[],
-    startsAt: IsoInstant,
-    endsAt: IsoInstant,
-  ): FixtureStation[] {
+  private freeStations(stations: Station[], startsAt: IsoInstant, endsAt: IsoInstant): Station[] {
     const startMs = Date.parse(startsAt);
     const endMs = Date.parse(endsAt);
     return stations.filter((station) => !this.isStationTaken(station.id, startMs, endMs));
@@ -300,7 +262,7 @@ export class FixtureBookingRepository implements BookingRepository {
 
   /** An unreleased seat on the station whose booking range overlaps `[start, end)`. */
   private isStationTaken(stationId: Uuid, startMs: number, endMs: number): boolean {
-    for (const { booking } of this.bookings.values()) {
+    for (const { booking } of this.world.bookings.values()) {
       const overlaps = Date.parse(booking.startsAt) < endMs && startMs < Date.parse(booking.endsAt);
       if (
         overlaps &&
@@ -311,13 +273,11 @@ export class FixtureBookingRepository implements BookingRepository {
     }
     return false;
   }
-
-  private nextId(): Uuid {
-    this.sequence += 1;
-    return fixtureId(`9${this.sequence.toString().padStart(5, '0')}`);
-  }
 }
 
-function releaseSeats(seats: BookingSeat[], releasedAt: IsoInstant): BookingSeat[] {
-  return seats.map((seat) => (seat.releasedAt === null ? { ...seat, releasedAt } : seat));
+/** Active stations of a tier, lowest label first (the allocation order of `create_booking`). */
+function stationsOf(tier: PartnerTier): Station[] {
+  return tier.stations
+    .filter((station) => station.isActive)
+    .sort((a, b) => a.label.localeCompare(b.label, 'en'));
 }

@@ -13,7 +13,7 @@ describe('supabaseTestTarget', () => {
     vi.unstubAllEnvs();
   });
 
-  it('reads the target from process.env, with the test-OTP defaults', () => {
+  it('reads the target from process.env, with the test numbers of config.toml', () => {
     vi.stubEnv('GOG_TEST_SUPABASE_URL', STACK_URL);
     vi.stubEnv('GOG_TEST_SUPABASE_ANON_KEY', 'anon-key');
     vi.stubEnv('GOG_TEST_SUPABASE_PHONE', undefined);
@@ -23,6 +23,10 @@ describe('supabaseTestTarget', () => {
       url: STACK_URL,
       anonKey: 'anon-key',
       phone: '+919999900001',
+      ownerPhone: '+919999900002',
+      staffPhone: '+919999900003',
+      strangerPhone: '+919999900004',
+      operatorPhone: '+919999900009',
       otp: '123456',
     });
   });
