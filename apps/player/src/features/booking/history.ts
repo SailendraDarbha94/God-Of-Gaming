@@ -28,12 +28,17 @@ export function effectiveStatus(booking: Booking, now: IsoInstant): BookingStatu
   return hasLapsed(booking, now) ? 'expired' : booking.status;
 }
 
-/** A list card offers Cancel while the session reads live and has not ended. */
+/**
+ * From its start a booking is resolved at the counter, so `cancel_booking` refuses it (`GG008`) and
+ * neither screen offers Cancel.
+ */
+export function hasStarted(booking: Booking, now: IsoInstant): boolean {
+  return Date.parse(booking.startsAt) <= Date.parse(now);
+}
+
+/** A list card offers Cancel while the session reads live and has not started. */
 export function isCancellable(booking: Booking, now: IsoInstant): boolean {
-  return (
-    canTransition(effectiveStatus(booking, now), 'cancelled') &&
-    Date.parse(booking.endsAt) > Date.parse(now)
-  );
+  return canTransition(effectiveStatus(booking, now), 'cancelled') && !hasStarted(booking, now);
 }
 
 /** Instants are compared as numbers: the mappers emit `…:00Z`, a clock emits `…:00.500Z`. */

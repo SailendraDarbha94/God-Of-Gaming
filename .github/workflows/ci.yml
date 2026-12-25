@@ -139,6 +139,13 @@ jobs:
       - name: Start the local stack, apply migrations and seed
         run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,mailpit
 
+      # The operator among the test numbers of supabase/config.toml. No migration or seed inserts an
+      # operator, because a hosted project must never receive one from a file in git (ADR 0014).
+      - name: Make the operator test number an operator
+        run: >-
+          supabase db query --local
+          "insert into public.platform_operators (phone) values ('919999900009') on conflict do nothing"
+
       - name: Run the pgTAP tests
         run: supabase test db
 

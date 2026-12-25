@@ -272,8 +272,16 @@ max_frequency = "5s"
 # before storing or matching phone numbers (docs/spec/03-database.md, config.toml edits).
 # GoTrue sends no SMS for a test_otp number, so this is the one place a 99999-series number is
 # written down; the sample cafes carry no WhatsApp number (India has no reserved fictional range).
+# Test numbers for local stacks and CI only: GoTrue sends them no SMS and accepts the fixed code. This
+# file is public, so no hosted project may ever be configured with these numbers or codes; staging keeps
+# its own private ones in its dashboard. In order (docs/spec/08-sample-data.md, Test numbers): a player, the
+# owner of Pixel Den and Level Up Lounge, staff of Pixel Den, someone with no cafe, and the operator.
 [auth.sms.test_otp]
 919999900001 = "123456"
+919999900002 = "123456"
+919999900003 = "123456"
+919999900004 = "123456"
+919999900009 = "123456"
 
 # Configure logged in session timeouts.
 # [auth.sessions]

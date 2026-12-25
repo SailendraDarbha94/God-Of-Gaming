@@ -56,9 +56,9 @@ Used by `@gog/data/fixtures` and `supabase/seed.sql`, except the cities, areas a
 
 ## Cafes
 
-Ids: cafes `…-00000000030C` (C = 1…6 in table order; Pixel Den = `…-000000000301`). Tiers `…-0000000003CT` (T = 1…3 in the order listed per cafe; Pixel Den Standard PC = `…-000000000311`). Stations `…-00000003CTSS` (SS = 01…24; Pixel Den Standard PC station 7 = `…-000000031107`). Images `…-0000000005CN` (N = 1…3). Promotions `…-000000000401`…`0404`. All keep version nibble `4` and variant `8`, which Zod 4's strict `z.uuid()` requires. Station labels are a per-tier prefix plus two digits, so two PC tiers in one cafe never share a label: `STD-01` (Standard PC), `PRM-` (Premium PC), `PRO-` (Pro PC), `ELT-` (Elite PC), `STG-` (Stage PC), `ROOM-` (Private Squad Room), `PS5-`, `XBX-`, `NSW-` (Switch), `VR-`, `SIM-`.
+Ids: cafes `…-00000000030C` (C = 1…7, the six below in table order and then the draft; Pixel Den = `…-000000000301`). Tiers `…-0000000003CT` (T = 1…3 in the order listed per cafe; Pixel Den Standard PC = `…-000000000311`). Stations `…-00000003CTSS` (SS = 01…24; Pixel Den Standard PC station 7 = `…-000000031107`). Images `…-0000000005CN` (N = 1…3). Promotions `…-000000000401`…`0404`. All keep version nibble `4` and variant `8`, which Zod 4's strict `z.uuid()` requires. Station labels are a per-tier prefix plus two digits, so two PC tiers in one cafe never share a label: `STD-01` (Standard PC), `PRM-` (Premium PC), `PRO-` (Pro PC), `ELT-` (Elite PC), `STG-` (Stage PC), `ROOM-` (Private Squad Room), `PS5-`, `XBX-`, `NSW-` (Switch), `VR-`, `SIM-`.
 
-All six are `live`. Hours unless noted: Sun–Thu 10:00–23:00; Fri–Sat 10:00–02:00 overnight. Images use `https://picsum.photos/seed/<cafe-slug>-<n>/1200/800` (three per cafe; placeholders only). Amenities are chosen from: `ac`, `parking`, `food`, `cafe`, `private-room`, `streaming-setup`, `tournament-ready`, `wheelchair-access`, `late-night`.
+All six are `live` and take app bookings: `app_bookings_enabled` true, every station pledged (`is_app_bookable`), a notice of 30 minutes (Clutch Arena: 180, so the player app shows a longer one somewhere), a grace period of 15, `first_published_at` and `app_bookings_approved_at` 2026-11-04 10:00 IST. Hours unless noted: Sun–Thu 10:00–23:00; Fri–Sat 10:00–02:00 overnight. Images use `https://picsum.photos/seed/<cafe-slug>-<n>/1200/800` (three per cafe; placeholders only). Amenities are chosen from: `ac`, `parking`, `food`, `cafe`, `private-room`, `streaming-setup`, `tournament-ready`, `wheelchair-access`, `late-night`.
 
 | slug                          | name             | area         | address (fictional)            | whatsapp | tiers (name · kind · ₹/hr · stations · specs)                                                                                                 | games                                                                              |
 | ----------------------------- | ---------------- | ------------ | ------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -71,7 +71,25 @@ All six are `live`. Hours unless noted: Sun–Thu 10:00–23:00; Fri–Sat 10:00
 
 Side Quest hours: daily 11:00–23:30, no overnight. Clutch Arena: Fri–Sat 10:00–04:00 overnight.
 
-Descriptions: two or three sentences each, plain, no superlatives. Give each cafe a `maps_url` of the form `https://maps.google.com/?q=<lat>,<lng>`. `whatsapp` is `null` for every sample cafe: India has no reserved fictional mobile range (the 99999 series is allocated to live operators), and the website publishes the column as schema.org `telephone`, so a seeded project behind a public deployment must not advertise a number nobody controls. The only 99999-series number in the repository is the local test-OTP entry `919999900001` in `supabase/config.toml`, for which GoTrue sends no SMS.
+Descriptions: two or three sentences each, plain, no superlatives. Give each cafe a `maps_url` of the form `https://maps.google.com/?q=<lat>,<lng>`. `whatsapp` is `null` for every sample cafe: India has no reserved fictional mobile range (the 99999 series is allocated to live operators), and the website publishes the column as schema.org `telephone`, so a seeded project behind a public deployment must not advertise a number nobody controls. The only 99999-series numbers in the repository are the local test-OTP entries in `supabase/config.toml` (Test numbers, below), for which GoTrue sends no SMS, and the `9199998000NN` numbers the SQL tests insert as users and invite targets, which nothing sends a message to.
+
+### A draft cafe
+
+Level Up Lounge (`…-000000000307`, slug `level-up-btm`) is a `draft`, so only its own people and an operator see it. BTM Layout, 16th Main, BTM Layout 2nd Stage (fictional); amenities `ac`, `food`; hours daily 11:00–23:00; games valorant, counter-strike-2, ea-sports-fc-26, gta-v; no images. App bookings off, notice 180, grace 15 (the defaults), never published or approved. Tiers: Standard PC (`…-000000000371`) · pc · 70 · RTX 4060, 144 Hz, with `STD-01` to `STD-06`, of which the first two are pledged and the last is inactive; PS5 (`…-000000000372`) · ps5 · 130 · 4K TV, with `PS5-01` and `PS5-02`, not pledged. It is in the seed only: the fixtures of `@gog/data` hold what an anonymous reader may see.
+
+## Test numbers
+
+Entries of `[auth.sms.test_otp]` in `supabase/config.toml`, each with the code `123456`. For local stacks and CI only: the repository is public, so no hosted project may ever accept them.
+
+| Persona  | Phone           | After the first sign-in and `accept_cafe_invites`                                                                          |
+| -------- | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Player   | `+919999900001` | no cafe                                                                                                                    |
+| Owner    | `+919999900002` | owner of Pixel Den and of Level Up Lounge (seeded invites `…-000000000601` and `…0602`)                                    |
+| Staff    | `+919999900003` | staff of Pixel Den (seeded invite `…-000000000603`)                                                                        |
+| Stranger | `+919999900004` | no cafe                                                                                                                    |
+| Operator | `+919999900009` | operator, once its row is inserted by hand (`README.md`, "Testing against a real Supabase stack"); never seeded (ADR 0014) |
+
+The seeded invites are pending, name no inviter, and expire on 2099-12-31 23:59 IST, so a long-lived local stack keeps its personas; an invite made in the app expires after 14 days.
 
 ## Promotions, ids `…-0000000004NN`
 
