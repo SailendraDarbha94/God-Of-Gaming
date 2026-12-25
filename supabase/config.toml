@@ -402,6 +402,11 @@ inspector_port = 8083
 # The Deno major version to use.
 deno_version = 2
 
+# Supabase Auth calls the Send SMS hook without a user's token and signs the request instead; the function
+# checks that signature (docs/spec/iteration-2/07-launch.md). `supabase functions deploy` reads this too.
+[functions.send-sms]
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 

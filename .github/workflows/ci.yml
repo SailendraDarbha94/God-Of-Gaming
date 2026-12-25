@@ -1,6 +1,7 @@
 # The CI gate (docs/spec/07-standards-and-verification.md, "CI"; ADR 0010).
 # Two jobs: `check` runs the JavaScript toolchain, `database` runs the Supabase project.
-# Actions are pinned to their current major tags (checked against GitHub on 2026-11-04).
+# Actions are pinned to their current major tags (checked against GitHub on 2026-11-04; setup-deno on
+# 2026-12-25).
 name: CI
 
 on:
@@ -100,6 +101,17 @@ jobs:
       # that must still load.
       - name: Partner app's build gate, case by case
         run: pnpm --filter @gog/partner check:gate
+
+      # Edge Functions run on Deno, so ESLint and Vitest do not cover them. 2.1 is the line Supabase's
+      # runtime is compatible with (its v1.74.3 reports Deno 2.1.4); 2.1.14 is its last patch.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.1.14
+
+      - name: Send SMS hook
+        run: |
+          deno lint supabase/functions/send-sms
+          deno test supabase/functions/send-sms
 
       - name: expo-doctor
         # Required. It may only fail when the network it depends on is unreachable from the runner.

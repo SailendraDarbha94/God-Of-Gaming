@@ -2,6 +2,18 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Iteration 2, M1: the Send SMS hook
+
+The last of M1's four parts: the function Supabase Auth calls for every sign-in code. It checks that the request is really from Auth, reads the number and the code, and answers. No SMS vendor is connected, so it sends nothing; that is what staging needs to sign in its private test numbers before DLT registration is done.
+
+- `supabase/functions/send-sms/hook.ts` — the signature check (Standard Webhooks, with the runtime's own cryptography and no dependency), the payload, and the answers. `index.ts` wires it to the runtime. Neither the number nor the code is ever logged.
+- `supabase/config.toml` — `verify_jwt = false` for this function, because Auth signs the request instead of sending a user's token.
+- `.github/workflows/ci.yml` — `deno lint` and `deno test`, with Deno 2.1.14.
+- `docs/spec/iteration-2/07-launch.md` — two instructions changed, because the plan followed Supabase's documentation and Auth 2.196.0 behaves otherwise. The hook answers `{}` and not an empty 200, on which Auth fails the sign-in. And it sends to `sms.phone`, where the documentation's example uses `user.phone`: during a change of number that is the old number, so the code that proves the new one would go to the wrong phone. Two points the plan left open are settled there too: test numbers never reach the hook, and the project's limit of 30 SMS an hour still applies, so it has to be raised before launch.
+- `docs/spec/07-standards-and-verification.md`, `README.md` — describe the above.
+- Evidence (25 December, Auth 2.196.0 and Edge Runtime 1.74.3 on the pinned CLI's stack): with the function registered as the hook, Auth accepts a request for a code and the function's log holds no number and no code; an unsigned call gets 401. The function accepts all 30 requests recorded from Auth, and gives the same verdict as the `standardwebhooks` 1.4.2 library on 400 generated ones, right and wrong.
+- Not done: nothing is deployed, no SMS has been sent, and the vendor's request comes with L2. A hosted project may run other versions, so staging repeats the checks.
+
 ## 2026-12-25 — Iteration 2, M1: partner sign-in and "My cafes"
 
 The third of M1's four parts, and the first partner screens that do something: someone signs in with their number and a code, sees their cafes, opens one to read it, switches, and signs out.
