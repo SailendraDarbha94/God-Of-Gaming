@@ -39,7 +39,7 @@ export default function ReviewScreen() {
       : null;
 
   const backToExplore = () => {
-    router.replace('/');
+    router.dismissTo('/');
   };
 
   if (!params.ok) {

@@ -31,7 +31,7 @@ export default function BookStepScreen() {
   const draft = useBookingDraft(cafe.data ?? null, tier);
 
   const backToExplore = () => {
-    router.replace('/');
+    router.dismissTo('/');
   };
 
   if (!params.ok) {
