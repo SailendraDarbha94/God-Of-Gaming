@@ -5,6 +5,9 @@ import { fixtureId } from '../fixtures/bengaluru';
 
 export type CatalogFactory = () => CatalogRepository | Promise<CatalogRepository>;
 
+/** A factory that signs in may have to wait out the stack's limit on codes per number. */
+const FACTORY_TIMEOUT_MS = 20_000;
+
 /** Instants around the sample promotions (spec 08): before GTA VI night, after it, after January. */
 const BEFORE_LAUNCH_NIGHT: IsoInstant = '2026-11-10T00:00:00Z';
 const AFTER_LAUNCH_NIGHT: IsoInstant = '2026-11-25T00:00:00Z';
@@ -39,7 +42,7 @@ export function describeCatalogRepository(name: string, factory: CatalogFactory)
 
     beforeAll(async () => {
       repository = await factory();
-    });
+    }, FACTORY_TIMEOUT_MS);
 
     describe('listCities', () => {
       it('lists live cities only', async () => {
@@ -257,6 +260,10 @@ export function describeCatalogRepository(name: string, factory: CatalogFactory)
 
       it('returns null for an unknown slug', async () => {
         expect(await repository.getCafe('no-such-cafe')).toBeNull();
+      });
+
+      it('returns null for a cafe that is not live', async () => {
+        expect(await repository.getCafe('level-up-btm')).toBeNull();
       });
     });
 

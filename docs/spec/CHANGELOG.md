@@ -2,6 +2,21 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Iteration 2, M1: the shared packages
+
+The second of M1's four parts: what the partner app calls to sign someone in and list their cafes, over Supabase and over sample data. No screen uses it yet.
+
+- `packages/domain` — the partner entities, `CafeMemberRole`, `PartnerRole` and `PartnerError`. The phone helpers move here from `apps/player/src/features/auth/phone.ts`, because both apps sign in with them, and gain `phoneDigits`, `formatPhoneDigits` and `containsPhoneNumber`.
+- `packages/data/src/client.ts` — `createBrowserSessionClient` for the partner app, and an optional `storageKey` on `createNativeClient`. The player passes `gog-player-auth`, so a later move of the API to another domain signs nobody out. It signs every development device out once.
+- `packages/data/src/partner/`, the new subpath `@gog/data/partner` — `PartnerRepository` over the functions of the database part, and over sample data.
+- `packages/data/src/fixtures/world.ts` — one in-memory state behind every sample-data repository: the seven cafes, memberships, invites and bookings. `FixtureBookingRepository` keeps its rules and reads the world, so a booking made as a player shows in the cafe's count of new bookings.
+- `packages/data/src/testing/` — a partner contract suite with one signed-in person per role, run on both implementations, and the catalog suite run a second time signed in as the owner of a draft cafe. Against a stack the files run one after another. `.github/workflows/ci.yml` requires tests from the partner suite too.
+- `scripts/figma-board/` — follows the moved helpers and builds its story in a world of its own; the board has the same 3,747 layers. The Figma file is untouched.
+- Left for the milestone that uses it, where the plan names no milestone or an M1 heading covers later work: `hasLapsed` and `effectiveStatus` stay in the player app until the counter board needs them (M3), and the sample bookings of the board (`sampleBookings`) come with it. `PartnerRepositories` holds `partner` alone until the other three have methods.
+- `docs/spec/02-domain-model.md`, `04-packages.md`, `06-player-app.md`, `07-standards-and-verification.md`, `08-sample-data.md`, `README.md` — describe the above.
+- Evidence (25 December, against the pinned CLI's stack, on a fresh database and again on a used one): the owner sees Pixel Den and the draft Level Up Lounge, staff see Pixel Den, the stranger sees none, and the operator sees all seven, on both implementations. Broken on purpose, the suites notice: with a policy that lets members read their own draft through the public tables, the owner's catalog run fails; with a sign-in check that never recognises a code, the partner suite fails.
+- Not done: nothing ran on a hosted project, and the player app's new storage key has not been seen on a device.
+
 ## 2026-12-25 — A password set before the phone was proven is cleared
 
 Closes the gap the M1 entry below reports, and amends ADR 0014 with [ADR 0018](../adr/0018-confirming-a-phone-clears-an-earlier-password.md).

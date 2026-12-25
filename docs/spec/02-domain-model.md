@@ -22,6 +22,8 @@ StationKind = 'pc' | 'ps5' | 'xbox' | 'switch' | 'vr' | 'sim_racing' | 'other';
 CafeStatus = 'draft' | 'live' | 'paused';
 BookingStatus = 'held' | 'confirmed' | 'cancelled' | 'expired' | 'completed' | 'no_show';
 BookingSource = 'app' | 'counter';
+CafeMemberRole = 'owner' | 'staff'; // mirrors cafe_member_role
+PartnerRole = 'owner' | 'staff' | 'operator'; // what cafe_role() returns
 ```
 
 Export both the Zod enum and a `STATION_KIND_LABELS: Record<StationKind, string>` ("PC", "PlayStation 5", "Xbox", "Nintendo Switch", "VR", "Sim racing", "Other").
@@ -67,6 +69,34 @@ Counts are integers in the schemas: `seatCount`, `stationCount`, `freeSeats` and
 
 `Profile.phone` is digits without `+` (`919999900001`), exactly as GoTrue stores `auth.users.phone`; the sign-in screen sends `+91…` and `+` is rendered only at the display edge.
 
+### Partner entities
+
+What a cafe's own people see (iteration 2, `partner.ts`). They come from the partner functions of `03-database.md`, never from the public catalog, and none of them carries anything about a player (ADR 0017).
+
+```ts
+Station            { id: Uuid; tierId: Uuid; label: string; isActive: boolean; isAppBookable: boolean }
+PartnerTier        { id: Uuid; kind: StationKind; name: string; description: string | null; hourlyRatePaise: Paise;
+                     specs: Record<string, string>; sortOrder: number; stations: Station[] }
+CafeClosure        { id: Uuid; startsAt: IsoInstant; endsAt: IsoInstant; note: string | null }
+TermsAcceptance    { version: string; acceptedAt: IsoInstant }
+PartnerArea        { id: Uuid; slug: Slug; name: string; citySlug: Slug; cityName: string; cityIsLive: boolean }
+PartnerCafe        { id: Uuid; slug: Slug; name: string; status: CafeStatus; firstPublishedAt: IsoInstant | null;
+                     role: PartnerRole; area: PartnerArea; addressLine: string; lat: number; lng: number;
+                     description: string; amenities: string[]; whatsapp: string | null; mapsUrl: string | null;
+                     appBookingsEnabled: boolean; appBookingsApprovedAt: IsoInstant | null;
+                     suspendedAt: IsoInstant | null; counterTestedAt: IsoInstant | null;
+                     appNoticeMinutes: number; noShowGraceMinutes: number;
+                     images: CafeImage[]; hours: OpeningHours[]; tiers: PartnerTier[]; gameIds: Uuid[];
+                     closures: CafeClosure[]; terms: TermsAcceptance | null }
+PartnerCafeSummary { id: Uuid; slug: Slug; name: string; status: CafeStatus; areaName: string; role: PartnerRole;
+                     appBookingsEnabled: boolean; unacknowledgedCount: number }
+CafeMember         { userId: Uuid; role: CafeMemberRole; displayName: string | null; phoneLast4: string;
+                     joinedAt: IsoInstant; isSelf: boolean }
+CafeInvite         { id: Uuid; phone: string; role: CafeMemberRole; invitedAt: IsoInstant; expiresAt: IsoInstant }
+```
+
+A `PartnerTier` lists every station, inactive and unpledged ones included; the public `StationTier` only counts active ones. `CafeInvite.phone` is stored digits, like `Profile.phone`.
+
 ## Booking errors
 
 ```ts
@@ -88,6 +118,8 @@ class BookingError extends Error {
 ```
 
 The SQLSTATE mapping (`GG001` → `auth_required`, …) is in `03-database.md` and implemented in `@gog/data`, not here. The constructor is `new BookingError(code, message?, options?: ErrorOptions)`: a short developer-facing message per code is the default, `name` is `'BookingError'` and `retryable` is derived from the code.
+
+`PartnerError` (`partner-errors.ts`) is its twin for the partner functions, with the codes `'auth_required' | 'not_found' | 'forbidden' | 'invalid_input' | 'conflict' | 'last_owner' | 'not_ready' | 'invalid_state' | 'not_enough_seats' | 'seat_conflict' | 'unknown'`.
 
 ## Constants
 
@@ -142,6 +174,9 @@ Money and text:
 - `formatPaise(paise: Paise, opts?: { alwaysShowPaise?: boolean }): string` — `₹120`, `₹62.50`, `₹1,250` with `en-IN` grouping: the rupee integer goes through `Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })` and the paise are appended exactly (no floating-point division).
 - `formatHourlyRate(paise: Paise): string` — `₹120/hr`, the per-hour form both apps show for a tier.
 - `formatCount(count: number, noun: string, plural?: string): string` — `1 seat`, `12 stations`, `6 cafes`; the plural defaults to `noun + 's'`.
+- `INDIA_DIAL_CODE` (`+91`), `normaliseIndianMobileInput(text): string` — what was typed, pasted or autofilled as the ten local digits; `toIndianMobileE164(input): string | null` — the `+91…` form sign-in sends, or null for anything that is not an Indian mobile number. Both apps' sign-in uses them.
+- `phoneDigits(e164): string` — E.164 to stored digits; `formatPhoneDigits(digits): string` — `919876543210` as `+91 98765 43210`, any other number with only its `+`.
+- `containsPhoneNumber(text): boolean` — seven or more digits in a row once spaces, dots, brackets, plus signs and hyphens are removed; mirrors SQL `has_phone_number`, and pgTAP 007 uses the same strings.
 - `slugify(input: string): Slug` — NFKD with combining marks removed, apostrophes dropped (`Rohan's` → `rohans`), everything else non-alphanumeric collapsed to single dashes, cut to 64 characters without a trailing dash. It never throws (an input with no letters yields `''`), so untrusted input is validated with the `Slug` schema afterwards.
 - `Result<T, E> = { ok: true; value: T } | { ok: false; error: E }` with `ok()` and `err()` helpers.
 

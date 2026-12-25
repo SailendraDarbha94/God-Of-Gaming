@@ -96,7 +96,7 @@ Pointing at a real project: create a Supabase project in `ap-south-1` (Mumbai), 
 
 ## Testing against a real Supabase stack
 
-`pnpm check` runs the fixture implementations of `@gog/data` and skips the Supabase contract suites. To run those too, point them at a seeded stack (`pnpm db:start` with Docker, or a hosted project with the seed applied) and set `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` (`supabase status -o env` prints both as `API_URL` and `ANON_KEY`); `GOG_TEST_SUPABASE_PHONE` (default `+919999900001`) and `GOG_TEST_SUPABASE_OTP` (default `123456`) must match an `[auth.sms.test_otp]` entry in `supabase/config.toml`. The booking suite holds and then cancels Pixel Den Standard PC seats one week ahead, so use a stack nobody else is booking on. CI does this on every run.
+`pnpm check` runs the fixture implementations of `@gog/data` and skips the Supabase contract suites. To run those too, point them at a seeded stack (`pnpm db:start` with Docker, or a hosted project with the seed applied) and set `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` (`supabase status -o env` prints both as `API_URL` and `ANON_KEY`); the suites sign in with the test numbers below, whose operator needs the statement below too. The booking suite holds and then cancels Pixel Den Standard PC seats one week ahead, so use a stack nobody else is booking on. CI does this on every run.
 
 `supabase/config.toml` has five test numbers that sign in with `123456` on a local stack: a player, a cafe owner, a staff member, someone with no cafe, and an operator (`docs/spec/08-sample-data.md`, Test numbers). The seed invites the owner and the staff member, so they join their cafes at their first sign-in. It never makes anyone an operator (ADR 0014); on a local stack, do that once after the start:
 
@@ -104,7 +104,7 @@ Pointing at a real project: create a Supabase project in `ap-south-1` (Mumbai), 
 npx supabase@2.116.0 db query --local "insert into public.platform_operators (phone) values ('919999900009') on conflict do nothing"
 ```
 
-These numbers are public, so never add them to a hosted project; set `GOG_TEST_SUPABASE_PHONE` and `GOG_TEST_SUPABASE_OTP` to that project's own test number instead.
+These numbers are public, so never add them to a hosted project; set `GOG_TEST_SUPABASE_PHONE`, `GOG_TEST_SUPABASE_OWNER_PHONE`, `GOG_TEST_SUPABASE_STAFF_PHONE`, `GOG_TEST_SUPABASE_STRANGER_PHONE`, `GOG_TEST_SUPABASE_OPERATOR_PHONE` and `GOG_TEST_SUPABASE_OTP` to that project's own test numbers and code instead.
 
 ## How we work
 

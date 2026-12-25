@@ -8,8 +8,8 @@ import { FixtureCatalogRepository } from './catalog/fixture-catalog';
 import type { CatalogRepository } from './catalog/repository';
 import { SupabaseCatalogRepository } from './catalog/supabase-catalog';
 import type { DataClient } from './client';
-import { systemClock, type Clock } from './clock';
-import { sharedFixtureSession } from './fixtures/session-store';
+import type { Clock } from './clock';
+import { sharedFixtureWorld, type FixtureWorld } from './fixtures/world';
 
 /**
  * How the apps choose an implementation (ADR 0012): from one option, never by importing a concrete
@@ -19,8 +19,10 @@ export type DataSourceOptions =
   | { source: 'supabase'; client: DataClient }
   | {
       source: 'fixtures';
-      /** The clock the in-memory booking flow reads; the system clock unless a test injects one. */
+      /** The clock the in-memory repositories read; the world's unless given. */
       now?: Clock;
+      /** The state they share; the one shared world unless a test or a script brings its own. */
+      world?: FixtureWorld;
     };
 
 export function createCatalogRepository(options: DataSourceOptions): CatalogRepository {
@@ -32,16 +34,13 @@ export function createCatalogRepository(options: DataSourceOptions): CatalogRepo
   }
 }
 
-/** On fixtures the repository reads the session the fixture auth gateway writes (same store). */
+/** On fixtures the repository reads the session the fixture auth gateway writes (same world). */
 export function createBookingRepository(options: DataSourceOptions): BookingRepository {
   switch (options.source) {
     case 'supabase':
       return new SupabaseBookingRepository(options.client);
     case 'fixtures':
-      return new FixtureBookingRepository({
-        now: options.now ?? systemClock,
-        session: sharedFixtureSession,
-      });
+      return new FixtureBookingRepository({ world: options.world, now: options.now });
   }
 }
 
@@ -50,6 +49,6 @@ export function createAuthGateway(options: DataSourceOptions): AuthGateway {
     case 'supabase':
       return new SupabaseAuthGateway(options.client);
     case 'fixtures':
-      return new FixtureAuthGateway(sharedFixtureSession);
+      return new FixtureAuthGateway((options.world ?? sharedFixtureWorld()).session);
   }
 }
