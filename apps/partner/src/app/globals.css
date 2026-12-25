@@ -17,6 +17,8 @@
   --color-muted: #a6a6b7;
   --color-accent: #c8ff4a;
   --color-accent-ink: #0a0a0f;
+  /* Errors: 9.7:1 on bg, 9.1:1 on surface, 8.3:1 on surface-2; the words always say what is wrong. */
+  --color-danger: #ff9a9a;
 }
 
 /* Font tokens reference the next/font variables set on <html>, so they are declared inline. */
@@ -71,6 +73,24 @@
 
   .btn-secondary {
     @apply border-field-border bg-surface text-text hover:border-muted border;
+  }
+
+  /* A row of a dropdown panel, as a link or a button. */
+  .menu-item {
+    @apply hover:bg-surface flex min-h-11 w-full flex-col items-start justify-center rounded-md px-3 py-2.5 text-left;
+  }
+
+  .text-link {
+    @apply text-accent inline-flex min-h-11 items-center underline underline-offset-4;
+  }
+
+  /* The column every signed-in screen sits in, and its heading. */
+  .page {
+    @apply mx-auto w-full max-w-6xl px-4 py-8;
+  }
+
+  .page-title {
+    @apply font-display text-2xl font-bold tracking-tight;
   }
 
   .field {

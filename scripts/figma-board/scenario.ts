@@ -22,6 +22,7 @@ import {
   createBookingRepository,
   createCatalogRepository,
 } from '@gog/data/factory';
+import { createFixtureWorld } from '@gog/data/fixtures';
 import type { AuthSession } from '@gog/data/auth';
 import {
   BOOKING_RULES,
@@ -133,9 +134,10 @@ export async function loadScenario(): Promise<Scenario> {
     nowMs = Date.parse(instant);
   };
 
-  const catalog = createCatalogRepository({ source: 'fixtures' });
-  const booking = createBookingRepository({ source: 'fixtures', now: clock });
-  const auth = createAuthGateway({ source: 'fixtures' });
+  const source = { source: 'fixtures', world: createFixtureWorld({ now: clock }) } as const;
+  const catalog = createCatalogRepository(source);
+  const booking = createBookingRepository(source);
+  const auth = createAuthGateway(source);
 
   const signIn = async (phone: string): Promise<AuthSession> => {
     await auth.signInWithPhone(phone);

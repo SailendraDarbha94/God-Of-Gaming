@@ -19,7 +19,7 @@ import {
   bookingErrorMessage,
   rateChangedNotice,
 } from '../../src/features/booking/copy';
-import { effectiveStatus, hasLapsed } from '../../src/features/booking/history';
+import { effectiveStatus, hasLapsed, hasStarted } from '../../src/features/booking/history';
 import { BookingIdParams } from '../../src/features/booking/params';
 import { useBooking, useCancel, useConfirm } from '../../src/features/booking/queries';
 import { StatusBadge } from '../../src/features/booking/StatusBadge';
@@ -102,13 +102,14 @@ export default function BookingScreen() {
 
   // The clock (corrected by the server's responses) decides what the screen reads as; the server's
   // status decides what can be done. A lapsed hold still offers Confirm: confirm_booking is the
-  // verdict, and its `invalid_state` answer marks the hold expired in the cache.
+  // verdict, and its `invalid_state` answer marks the hold expired in the cache. Cancel goes at the
+  // start, when cancel_booking begins to refuse it.
   const now = nowIso();
   const lapsed = hasLapsed(booking, now);
   const status = effectiveStatus(booking, now);
   const busy = confirm.isPending || cancel.isPending;
   const canConfirm = canTransition(booking.status, 'confirmed');
-  const canCancel = canTransition(booking.status, 'cancelled');
+  const canCancel = canTransition(booking.status, 'cancelled') && !hasStarted(booking, now);
   const rateNotice =
     quoted !== undefined && quoted !== booking.totalPaise
       ? rateChangedNotice(quoted, booking)

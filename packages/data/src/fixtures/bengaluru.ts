@@ -9,6 +9,7 @@ import {
   type PlaceRef,
   type Promotion,
   type Slug,
+  type Station,
   type StationKind,
   type StationTier,
   type Uuid,
@@ -416,14 +417,6 @@ const CAFE_SEEDS: CafeSeed[] = [
   },
 ];
 
-/** One bookable seat; the domain has no station entity because stations only matter to holds. */
-export interface FixtureStation {
-  id: Uuid;
-  tierId: Uuid;
-  label: string;
-  isActive: boolean;
-}
-
 function findArea(slug: Slug): Area {
   const area = areas.find((candidate) => candidate.slug === slug);
   if (area === undefined) {
@@ -464,13 +457,15 @@ function tiersFor(cafeNo: number, seed: CafeSeed): StationTier[] {
   }));
 }
 
-function stationsFor(cafeNo: number, seed: CafeSeed): FixtureStation[] {
+/** Every station of the six is in service and pledged to the app, as in the seed (ADR 0016). */
+function stationsFor(cafeNo: number, seed: CafeSeed): Station[] {
   return seed.tiers.flatMap((tier, index) =>
     Array.from({ length: tier.stationCount }, (_, offset) => ({
       id: fixtureId(`3${cafeNo}${index + 1}${pad2(offset + 1)}`),
       tierId: fixtureId(`3${cafeNo}${index + 1}`),
       label: `${tier.labelPrefix}-${pad2(offset + 1)}`,
       isActive: true,
+      isAppBookable: true,
     })),
   );
 }
@@ -501,9 +496,7 @@ function cafeFor(cafeNo: number, seed: CafeSeed): Cafe {
 
 const cafes: Cafe[] = CAFE_SEEDS.map((seed, index) => cafeFor(index + 1, seed));
 
-const stations: FixtureStation[] = CAFE_SEEDS.flatMap((seed, index) =>
-  stationsFor(index + 1, seed),
-);
+const stations: Station[] = CAFE_SEEDS.flatMap((seed, index) => stationsFor(index + 1, seed));
 
 function cafeRef(slug: Slug): Promotion['cafe'] {
   const cafe = cafes.find((candidate) => candidate.slug === slug);
@@ -586,7 +579,7 @@ export interface FixtureDataset {
   areas: readonly Area[];
   games: readonly Game[];
   cafes: readonly Cafe[];
-  stations: readonly FixtureStation[];
+  stations: readonly Station[];
   /** Published promotions only, as an anonymous reader sees them. */
   promotions: readonly Promotion[];
 }

@@ -95,6 +95,13 @@ export type Database = {
             referencedColumns: ['id'];
           },
           {
+            foreignKeyName: 'booking_seats_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'partner_booking_details';
+            referencedColumns: ['id'];
+          },
+          {
             foreignKeyName: 'booking_seats_station_id_fkey';
             columns: ['station_id'];
             isOneToOne: false;
@@ -105,15 +112,26 @@ export type Database = {
       };
       bookings: {
         Row: {
+          acknowledged_at: string | null;
+          acknowledged_by: string | null;
+          block_kind: Database['public']['Enums']['booking_block_kind'] | null;
           cafe_id: string;
           cafe_name: string;
           cafe_slug: string;
+          cancel_reason: string | null;
+          checked_in_at: string | null;
+          checked_in_by: string | null;
+          closed_at: string | null;
+          closed_by: string | null;
           created_at: string;
+          created_by: string | null;
           ends_at: string;
           hold_expires_at: string | null;
           hourly_rate_paise: number;
           id: string;
           lock_fee_paise: number;
+          no_show_grace_minutes: number | null;
+          note: string | null;
           seat_count: number;
           source: Database['public']['Enums']['booking_source'];
           starts_at: string;
@@ -123,18 +141,29 @@ export type Database = {
           tier_name: string;
           total_paise: number;
           updated_at: string;
-          user_id: string;
+          user_id: string | null;
         };
         Insert: {
+          acknowledged_at?: string | null;
+          acknowledged_by?: string | null;
+          block_kind?: Database['public']['Enums']['booking_block_kind'] | null;
           cafe_id: string;
           cafe_name: string;
           cafe_slug: string;
+          cancel_reason?: string | null;
+          checked_in_at?: string | null;
+          checked_in_by?: string | null;
+          closed_at?: string | null;
+          closed_by?: string | null;
           created_at?: string;
+          created_by?: string | null;
           ends_at: string;
           hold_expires_at?: string | null;
           hourly_rate_paise: number;
           id?: string;
           lock_fee_paise?: number;
+          no_show_grace_minutes?: number | null;
+          note?: string | null;
           seat_count: number;
           source?: Database['public']['Enums']['booking_source'];
           starts_at: string;
@@ -144,18 +173,29 @@ export type Database = {
           tier_name: string;
           total_paise: number;
           updated_at?: string;
-          user_id: string;
+          user_id?: string | null;
         };
         Update: {
+          acknowledged_at?: string | null;
+          acknowledged_by?: string | null;
+          block_kind?: Database['public']['Enums']['booking_block_kind'] | null;
           cafe_id?: string;
           cafe_name?: string;
           cafe_slug?: string;
+          cancel_reason?: string | null;
+          checked_in_at?: string | null;
+          checked_in_by?: string | null;
+          closed_at?: string | null;
+          closed_by?: string | null;
           created_at?: string;
+          created_by?: string | null;
           ends_at?: string;
           hold_expires_at?: string | null;
           hourly_rate_paise?: number;
           id?: string;
           lock_fee_paise?: number;
+          no_show_grace_minutes?: number | null;
+          note?: string | null;
           seat_count?: number;
           source?: Database['public']['Enums']['booking_source'];
           starts_at?: string;
@@ -165,7 +205,7 @@ export type Database = {
           tier_name?: string;
           total_paise?: number;
           updated_at?: string;
-          user_id?: string;
+          user_id?: string | null;
         };
         Relationships: [
           {
@@ -187,6 +227,48 @@ export type Database = {
             columns: ['tier_id'];
             isOneToOne: false;
             referencedRelation: 'station_tiers';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      cafe_closures: {
+        Row: {
+          cafe_id: string;
+          created_at: string;
+          created_by: string | null;
+          during: unknown;
+          id: string;
+          note: string | null;
+        };
+        Insert: {
+          cafe_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          during: unknown;
+          id?: string;
+          note?: string | null;
+        };
+        Update: {
+          cafe_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          during?: unknown;
+          id?: string;
+          note?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'cafe_closures_cafe_id_fkey';
+            columns: ['cafe_id'];
+            isOneToOne: false;
+            referencedRelation: 'cafe_cards';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cafe_closures_cafe_id_fkey';
+            columns: ['cafe_id'];
+            isOneToOne: false;
+            referencedRelation: 'cafes';
             referencedColumns: ['id'];
           },
         ];
@@ -309,6 +391,63 @@ export type Database = {
           },
         ];
       };
+      cafe_invites: {
+        Row: {
+          accepted_at: string | null;
+          accepted_by: string | null;
+          cafe_id: string;
+          created_at: string;
+          expires_at: string;
+          id: string;
+          invited_by: string | null;
+          phone: string;
+          revoked_at: string | null;
+          revoked_by: string | null;
+          role: Database['public']['Enums']['cafe_member_role'];
+        };
+        Insert: {
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          cafe_id: string;
+          created_at?: string;
+          expires_at?: string;
+          id?: string;
+          invited_by?: string | null;
+          phone: string;
+          revoked_at?: string | null;
+          revoked_by?: string | null;
+          role: Database['public']['Enums']['cafe_member_role'];
+        };
+        Update: {
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          cafe_id?: string;
+          created_at?: string;
+          expires_at?: string;
+          id?: string;
+          invited_by?: string | null;
+          phone?: string;
+          revoked_at?: string | null;
+          revoked_by?: string | null;
+          role?: Database['public']['Enums']['cafe_member_role'];
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'cafe_invites_cafe_id_fkey';
+            columns: ['cafe_id'];
+            isOneToOne: false;
+            referencedRelation: 'cafe_cards';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cafe_invites_cafe_id_fkey';
+            columns: ['cafe_id'];
+            isOneToOne: false;
+            referencedRelation: 'cafes';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       cafe_members: {
         Row: {
           cafe_id: string;
@@ -349,48 +488,66 @@ export type Database = {
         Row: {
           address_line: string;
           amenities: string[];
+          app_bookings_approved_at: string | null;
+          app_bookings_enabled: boolean;
+          app_notice_minutes: number;
           area_id: string;
           created_at: string;
           description: string;
+          first_published_at: string | null;
           id: string;
           lat: number;
           lng: number;
           maps_url: string | null;
           name: string;
+          no_show_grace_minutes: number;
           slug: string;
           status: Database['public']['Enums']['cafe_status'];
+          suspended_at: string | null;
           updated_at: string;
           whatsapp: string | null;
         };
         Insert: {
           address_line: string;
           amenities?: string[];
+          app_bookings_approved_at?: string | null;
+          app_bookings_enabled?: boolean;
+          app_notice_minutes?: number;
           area_id: string;
           created_at?: string;
           description?: string;
+          first_published_at?: string | null;
           id?: string;
           lat: number;
           lng: number;
           maps_url?: string | null;
           name: string;
+          no_show_grace_minutes?: number;
           slug: string;
           status?: Database['public']['Enums']['cafe_status'];
+          suspended_at?: string | null;
           updated_at?: string;
           whatsapp?: string | null;
         };
         Update: {
           address_line?: string;
           amenities?: string[];
+          app_bookings_approved_at?: string | null;
+          app_bookings_enabled?: boolean;
+          app_notice_minutes?: number;
           area_id?: string;
           created_at?: string;
           description?: string;
+          first_published_at?: string | null;
           id?: string;
           lat?: number;
           lng?: number;
           maps_url?: string | null;
           name?: string;
+          no_show_grace_minutes?: number;
           slug?: string;
           status?: Database['public']['Enums']['cafe_status'];
+          suspended_at?: string | null;
           updated_at?: string;
           whatsapp?: string | null;
         };
@@ -458,6 +615,108 @@ export type Database = {
           kinds?: Database['public']['Enums']['station_kind'][];
           name?: string;
           slug?: string;
+        };
+        Relationships: [];
+      };
+      partner_audit_log: {
+        Row: {
+          action: string;
+          actor_id: string | null;
+          actor_role: string;
+          cafe_id: string | null;
+          created_at: string;
+          details: Json;
+          id: string;
+          subject_id: string | null;
+        };
+        Insert: {
+          action: string;
+          actor_id?: string | null;
+          actor_role: string;
+          cafe_id?: string | null;
+          created_at?: string;
+          details?: Json;
+          id?: string;
+          subject_id?: string | null;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string | null;
+          actor_role?: string;
+          cafe_id?: string | null;
+          created_at?: string;
+          details?: Json;
+          id?: string;
+          subject_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'partner_audit_log_cafe_id_fkey';
+            columns: ['cafe_id'];
+            isOneToOne: false;
+            referencedRelation: 'cafe_cards';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'partner_audit_log_cafe_id_fkey';
+            columns: ['cafe_id'];
+            isOneToOne: false;
+            referencedRelation: 'cafes';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      partner_terms_acceptances: {
+        Row: {
+          accepted_at: string;
+          cafe_id: string;
+          id: string;
+          terms_version: string;
+          user_id: string | null;
+        };
+        Insert: {
+          accepted_at?: string;
+          cafe_id: string;
+          id?: string;
+          terms_version: string;
+          user_id?: string | null;
+        };
+        Update: {
+          accepted_at?: string;
+          cafe_id?: string;
+          id?: string;
+          terms_version?: string;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'partner_terms_acceptances_cafe_id_fkey';
+            columns: ['cafe_id'];
+            isOneToOne: false;
+            referencedRelation: 'cafe_cards';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'partner_terms_acceptances_cafe_id_fkey';
+            columns: ['cafe_id'];
+            isOneToOne: false;
+            referencedRelation: 'cafes';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      platform_operators: {
+        Row: {
+          created_at: string;
+          phone: string;
+        };
+        Insert: {
+          created_at?: string;
+          phone: string;
+        };
+        Update: {
+          created_at?: string;
+          phone?: string;
         };
         Relationships: [];
       };
@@ -634,6 +893,7 @@ export type Database = {
           created_at: string;
           id: string;
           is_active: boolean;
+          is_app_bookable: boolean;
           label: string;
           tier_id: string;
           updated_at: string;
@@ -642,6 +902,7 @@ export type Database = {
           created_at?: string;
           id?: string;
           is_active?: boolean;
+          is_app_bookable?: boolean;
           label: string;
           tier_id: string;
           updated_at?: string;
@@ -650,6 +911,7 @@ export type Database = {
           created_at?: string;
           id?: string;
           is_active?: boolean;
+          is_app_bookable?: boolean;
           label?: string;
           tier_id?: string;
           updated_at?: string;
@@ -865,8 +1127,115 @@ export type Database = {
           },
         ];
       };
+      partner_booking_details: {
+        Row: {
+          acknowledged_at: string | null;
+          block_kind: Database['public']['Enums']['booking_block_kind'] | null;
+          cafe_id: string | null;
+          cafe_name: string | null;
+          cancel_reason: string | null;
+          checked_in_at: string | null;
+          closed_at: string | null;
+          created_at: string | null;
+          ends_at: string | null;
+          hold_expires_at: string | null;
+          hourly_rate_paise: number | null;
+          id: string | null;
+          no_show_grace_minutes: number | null;
+          note: string | null;
+          seat_count: number | null;
+          seats: Json | null;
+          source: Database['public']['Enums']['booking_source'] | null;
+          starts_at: string | null;
+          status: Database['public']['Enums']['booking_status'] | null;
+          tier_id: string | null;
+          tier_kind: Database['public']['Enums']['station_kind'] | null;
+          tier_name: string | null;
+          total_paise: number | null;
+        };
+        Insert: {
+          acknowledged_at?: string | null;
+          block_kind?: Database['public']['Enums']['booking_block_kind'] | null;
+          cafe_id?: string | null;
+          cafe_name?: string | null;
+          cancel_reason?: string | null;
+          checked_in_at?: string | null;
+          closed_at?: string | null;
+          created_at?: string | null;
+          ends_at?: string | null;
+          hold_expires_at?: string | null;
+          hourly_rate_paise?: number | null;
+          id?: string | null;
+          no_show_grace_minutes?: number | null;
+          note?: string | null;
+          seat_count?: number | null;
+          seats?: never;
+          source?: Database['public']['Enums']['booking_source'] | null;
+          starts_at?: string | null;
+          status?: Database['public']['Enums']['booking_status'] | null;
+          tier_id?: string | null;
+          tier_kind?: Database['public']['Enums']['station_kind'] | null;
+          tier_name?: string | null;
+          total_paise?: number | null;
+        };
+        Update: {
+          acknowledged_at?: string | null;
+          block_kind?: Database['public']['Enums']['booking_block_kind'] | null;
+          cafe_id?: string | null;
+          cafe_name?: string | null;
+          cancel_reason?: string | null;
+          checked_in_at?: string | null;
+          closed_at?: string | null;
+          created_at?: string | null;
+          ends_at?: string | null;
+          hold_expires_at?: string | null;
+          hourly_rate_paise?: number | null;
+          id?: string | null;
+          no_show_grace_minutes?: number | null;
+          note?: string | null;
+          seat_count?: number | null;
+          seats?: never;
+          source?: Database['public']['Enums']['booking_source'] | null;
+          starts_at?: string | null;
+          status?: Database['public']['Enums']['booking_status'] | null;
+          tier_id?: string | null;
+          tier_kind?: Database['public']['Enums']['station_kind'] | null;
+          tier_name?: string | null;
+          total_paise?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'bookings_cafe_id_fkey';
+            columns: ['cafe_id'];
+            isOneToOne: false;
+            referencedRelation: 'cafe_cards';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bookings_cafe_id_fkey';
+            columns: ['cafe_id'];
+            isOneToOne: false;
+            referencedRelation: 'cafes';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bookings_tier_id_fkey';
+            columns: ['tier_id'];
+            isOneToOne: false;
+            referencedRelation: 'station_tiers';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Functions: {
+      accept_cafe_invites: {
+        Args: never;
+        Returns: {
+          cafe_id: string;
+          role: Database['public']['Enums']['cafe_member_role'];
+        }[];
+      };
       cafe_is_open_during: {
         Args: { p_cafe_id: string; p_ends: string; p_starts: string };
         Returns: boolean;
@@ -875,6 +1244,7 @@ export type Database = {
         Args: { p_cafe_id: string; p_day: string };
         Returns: unknown;
       };
+      cafe_role: { Args: { p_cafe_id: string }; Returns: string };
       cancel_booking: {
         Args: { p_booking_id: string };
         Returns: {
@@ -987,8 +1357,40 @@ export type Database = {
           starts_at: string;
         }[];
       };
+      has_phone_number: { Args: { p_text: string }; Returns: boolean };
+      is_otp_session: { Args: never; Returns: boolean };
+      is_platform_operator: { Args: never; Returns: boolean };
+      partner_audit: {
+        Args: {
+          p_action: string;
+          p_actor_role: string;
+          p_cafe_id: string;
+          p_details: Json;
+          p_subject_id: string;
+        };
+        Returns: undefined;
+      };
+      partner_cafe: { Args: { p_cafe_id: string }; Returns: Json };
+      partner_cafes: {
+        Args: never;
+        Returns: {
+          app_bookings_enabled: boolean;
+          area_name: string;
+          cafe_id: string;
+          name: string;
+          role: string;
+          slug: string;
+          status: Database['public']['Enums']['cafe_status'];
+          unacknowledged_count: number;
+        }[];
+      };
+      require_cafe_role: {
+        Args: { p_allowed: string[]; p_cafe_id: string };
+        Returns: string;
+      };
     };
     Enums: {
+      booking_block_kind: 'walk_in' | 'phone' | 'other_app' | 'maintenance' | 'event' | 'other';
       booking_source: 'app' | 'counter';
       booking_status: 'held' | 'confirmed' | 'cancelled' | 'expired' | 'completed' | 'no_show';
       cafe_member_role: 'owner' | 'staff';
@@ -1115,6 +1517,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      booking_block_kind: ['walk_in', 'phone', 'other_app', 'maintenance', 'event', 'other'],
       booking_source: ['app', 'counter'],
       booking_status: ['held', 'confirmed', 'cancelled', 'expired', 'completed', 'no_show'],
       cafe_member_role: ['owner', 'staff'],

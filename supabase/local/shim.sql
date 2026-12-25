@@ -56,11 +56,13 @@ alter default privileges in schema public grant all on sequences to anon, authen
 
 -- Only the columns the migrations and tests touch. GoTrue stores phone as digits without +, and sets
 -- phone_confirmed_at when the number's code is verified; the pgTAP files of iteration 2 insert their
--- users with it set (docs/spec/iteration-2/03-database.md, pgTAP).
+-- users with it set (docs/spec/iteration-2/03-database.md, pgTAP). encrypted_password is there for the
+-- trigger that clears it when the phone is confirmed (migration 20261117121350).
 create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),
   phone text,
   phone_confirmed_at timestamptz,
+  encrypted_password text,
   email text,
   created_at timestamptz not null default now()
 );

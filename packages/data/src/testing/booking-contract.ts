@@ -71,9 +71,10 @@ async function expectBookingError(action: Promise<unknown>, code: BookingErrorCo
  * when a stack is configured, the Supabase implementation. Requests are placed one week after the
  * harness clock on Pixel Den's Standard PC tier, each test at its own hour so they never overlap:
  * 14:00 and 16:00 for the lifecycle, 20:00 for capacity, 17:00 to 19:00 and 21:00 for the per-account
- * cap, 12:00 for expiry. Every hold is cancelled again, so the caller ends each test without a live
- * hold. A Supabase target must be seeded and quiet (no other holds on that tier a week ahead, and no
- * live holds by the test user) for the seat counts and the cap to hold.
+ * cap, 12:00 for expiry, 13:00 for the start. That one comes last, because it moves the clock to the
+ * booked day and leaves its booking confirmed; every other hold is cancelled again, so the caller ends
+ * each test without a live hold. A Supabase target must be seeded and quiet (no other holds on that
+ * tier a week ahead, and no live holds by the test user) for the seat counts and the cap to hold.
  */
 export function describeBookingRepository(name: string, factory: BookingHarnessFactory): void {
   describe(name, () => {
@@ -442,6 +443,22 @@ export function describeBookingRepository(name: string, factory: BookingHarnessF
           durationMinutes: DURATION,
         });
         expect(slots.length).toBeGreaterThan(0);
+      });
+    });
+
+    describe('from the start', () => {
+      it('refuses to cancel a booking that has started', async ({ skip }) => {
+        const advanceMinutes = harness.advanceMinutes;
+        if (advanceMinutes === undefined) {
+          skip('the harness cannot move time');
+          return;
+        }
+        const booking = await hold(13 * 60, 1);
+        await harness.repository.confirm(booking.id);
+        advanceMinutes(minutesBetween(harness.now(), booking.startsAt));
+        await expectBookingError(harness.repository.cancel(booking.id), 'invalid_state');
+        const mine = await harness.repository.listMine();
+        expect(mine.find((mineNow) => mineNow.id === booking.id)?.status).toBe('confirmed');
       });
     });
   });

@@ -1,6 +1,7 @@
 # The CI gate (docs/spec/07-standards-and-verification.md, "CI"; ADR 0010).
 # Two jobs: `check` runs the JavaScript toolchain, `database` runs the Supabase project.
-# Actions are pinned to their current major tags (checked against GitHub on 2026-11-04).
+# Actions are pinned to their current major tags (checked against GitHub on 2026-11-04; setup-deno on
+# 2026-12-25).
 name: CI
 
 on:
@@ -101,6 +102,17 @@ jobs:
       - name: Partner app's build gate, case by case
         run: pnpm --filter @gog/partner check:gate
 
+      # Edge Functions run on Deno, so ESLint and Vitest do not cover them. 2.1 is the line Supabase's
+      # runtime is compatible with (its v1.74.3 reports Deno 2.1.4); 2.1.14 is its last patch.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.1.14
+
+      - name: Send SMS hook
+        run: |
+          deno lint supabase/functions/send-sms
+          deno test supabase/functions/send-sms
+
       - name: expo-doctor
         # Required. It may only fail when the network it depends on is unreachable from the runner.
         # EXPO_OFFLINE makes its dependency check compare the installed packages with the map that
@@ -139,6 +151,13 @@ jobs:
       - name: Start the local stack, apply migrations and seed
         run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,mailpit
 
+      # The operator among the test numbers of supabase/config.toml. No migration or seed inserts an
+      # operator, because a hosted project must never receive one from a file in git (ADR 0014).
+      - name: Make the operator test number an operator
+        run: >-
+          supabase db query --local
+          "insert into public.platform_operators (phone) values ('919999900009') on conflict do nothing"
+
       - name: Run the pgTAP tests
         run: supabase test db
 
@@ -160,7 +179,7 @@ jobs:
 
       # The Supabase repositories through the real PostgREST and GoTrue (spec 07, definition of done
       # item 2). Without these two variables the suites skip, so this is the only place they run.
-      # A skipped suite still exits 0, so the step also requires passing tests in both Supabase files.
+      # A skipped suite still exits 0, so the step also requires passing tests in every Supabase file.
       - name: Contract tests for the Supabase repositories
         run: |
           supabase status -o env \
@@ -171,7 +190,7 @@ jobs:
           . /tmp/supabase.env
           set +a
           pnpm --filter @gog/data test --reporter=default --reporter=json --outputFile.json=/tmp/vitest.json
-          for suite in booking/supabase-booking catalog/supabase-catalog; do
+          for suite in auth/supabase-auth booking/supabase-booking catalog/supabase-catalog partner/supabase-partner; do
             jq -e --arg suite "src/$suite.test.ts" \
               '[.testResults[] | select(.name | endswith($suite)) | .assertionResults[] | select(.status == "passed")] | length > 0' \
               /tmp/vitest.json > /dev/null || { echo "::error::$suite ran no tests"; exit 1; }

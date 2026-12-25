@@ -1,12 +1,12 @@
 /** app/auth/sign-in.tsx */
 import { authErrorMessage } from '@app/features/auth/copy';
-import { toIndianMobileE164 } from '@app/features/auth/phone';
 import { Phone, Screen } from '@board/chrome';
 import { OtpForm, PhoneForm } from '@board/components/auth';
 import { spacing, type Frame, type Screen as BoardScreen } from '@board/dsl';
 import type { Scenario } from '@board/scenario';
 import { Button, type Link } from '@board/ui';
 import { DataError } from '@gog/data';
+import { toIndianMobileE164 } from '@gog/domain';
 
 const ROUTE = 'app/auth/sign-in.tsx';
 

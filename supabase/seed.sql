@@ -4,12 +4,14 @@
 --   cities      00000000-0000-4000-8000-00000000000N      from migration 20261117115900
 --   areas       00000000-0000-4000-8000-0000000001NN      from migration 20261117115900
 --   games       00000000-0000-4000-8000-0000000002NN      from migration 20261117115900
---   cafes       00000000-0000-4000-8000-00000000030C      C = 1..6 in table order
+--   cafes       00000000-0000-4000-8000-00000000030C      C = 1..7 in table order
 --   tiers       00000000-0000-4000-8000-0000000003CT      T = 1..3 per cafe
 --   stations    00000000-0000-4000-8000-00000003CTSS      SS = 01..24
 --   promotions  00000000-0000-4000-8000-00000000040N
 --   images      00000000-0000-4000-8000-0000000005CN      N = 1..3
--- No bookings and no users: tests create their own.
+--   invites     00000000-0000-4000-8000-00000000060N
+-- No bookings and no users: tests create their own. No platform operator either: whoever needs one on a
+-- local stack inserts it after the start (README, "Testing against a real Supabase stack").
 
 -- Cafes -------------------------------------------------------------------------------------------
 -- Coordinates are the area centres (08 gives none per cafe); maps_url is derived from them.
@@ -53,6 +55,15 @@ insert into public.cafes (id, slug, name, area_id, status, address_line, lat, ln
     'A 34-seat esports venue on Outer Ring Road with a ten-PC tournament stage. Standard PC rows take walk-ins; the stage is booked for scrims and community cups. Open until 04:00 on Fridays and Saturdays.',
     '{ac,tournament-ready,streaming-setup,late-night,parking}', null, 'https://maps.google.com/?q=12.9591,77.6974'
   );
+
+-- All six are listed and take app bookings (ADR 0016). Clutch Arena asks for three hours' notice, so the
+-- player app shows a longer one somewhere. The approval lets an owner switch app bookings off and on.
+
+update public.cafes
+set app_bookings_enabled = true,
+    app_notice_minutes = case when slug = 'clutch-arena-marathahalli' then 180 else 30 end,
+    first_published_at = timestamptz '2026-11-04 10:00:00+05:30',
+    app_bookings_approved_at = timestamptz '2026-11-04 10:00:00+05:30';
 
 -- Images: three picsum placeholders per cafe, seeded with <cafe-slug>-<n>.
 
@@ -109,13 +120,15 @@ insert into public.station_tiers (id, cafe_id, kind, name, description, hourly_r
   ('00000000-0000-4000-8000-000000000361', '00000000-0000-4000-8000-000000000306', 'pc', 'Standard PC', 'Everyday competitive PCs on 165 Hz monitors.', 7500, '{"gpu": "RTX 4060", "refresh_rate": "165 Hz"}', 0),
   ('00000000-0000-4000-8000-000000000362', '00000000-0000-4000-8000-000000000306', 'pc', 'Stage PC', 'Ten PCs on the tournament stage, 360 Hz monitors.', 14000, '{"gpu": "RTX 5080", "refresh_rate": "360 Hz", "setting": "Tournament stage"}', 1);
 
--- Stations: id 00000000-0000-4000-8000-00000003CTSS and label <prefix>-SS, SS = 01..count.
+-- Stations: id 00000000-0000-4000-8000-00000003CTSS and label <prefix>-SS, SS = 01..count. Every
+-- station of the six live cafes is pledged to the app.
 
-insert into public.stations (id, tier_id, label)
+insert into public.stations (id, tier_id, label, is_app_bookable)
 select
   format('00000000-0000-4000-8000-00000003%s%s%s', t.cafe_no, t.tier_no, lpad(n::text, 2, '0'))::uuid,
   t.tier_id,
-  format('%s-%s', t.prefix, lpad(n::text, 2, '0'))
+  format('%s-%s', t.prefix, lpad(n::text, 2, '0')),
+  true
 from (
   values
     (1, 1, '00000000-0000-4000-8000-000000000311'::uuid, 'STD', 12),
@@ -151,6 +164,51 @@ from (
 ) as cg (cafe_slug, game_slugs)
 join public.cafes c on c.slug = cg.cafe_slug
 join public.games g on g.slug = any (cg.game_slugs);
+
+-- Level Up Lounge, a draft -------------------------------------------------------------------------
+-- (docs/spec/08-sample-data.md, A draft cafe). Nobody but its own people sees it: no images, one
+-- inactive station, and only two stations pledged to the app. Its notice and grace are the defaults.
+
+insert into public.cafes (id, slug, name, area_id, status, address_line, lat, lng, description, amenities, whatsapp, maps_url) values
+  (
+    '00000000-0000-4000-8000-000000000307', 'level-up-btm', 'Level Up Lounge',
+    '00000000-0000-4000-8000-000000000110', 'draft', '16th Main, BTM Layout 2nd Stage', 12.9166, 77.6101,
+    'A small neighbourhood cafe on 16th Main in BTM Layout with six Standard PCs and two PS5 setups. The PCs line one wall and the consoles share a sofa corner. Snacks come from the counter.',
+    '{ac,food}', null, 'https://maps.google.com/?q=12.9166,77.6101'
+  );
+
+insert into public.cafe_hours (cafe_id, weekday, opens_at, closes_at, is_overnight)
+select '00000000-0000-4000-8000-000000000307', d.weekday, time '11:00', time '23:00', false
+from generate_series(0, 6) as d (weekday);
+
+insert into public.station_tiers (id, cafe_id, kind, name, description, hourly_rate_paise, specs, sort_order) values
+  ('00000000-0000-4000-8000-000000000371', '00000000-0000-4000-8000-000000000307', 'pc', 'Standard PC', 'Everyday competitive PCs on 144 Hz monitors.', 7000, '{"gpu": "RTX 4060", "refresh_rate": "144 Hz"}', 0),
+  ('00000000-0000-4000-8000-000000000372', '00000000-0000-4000-8000-000000000307', 'ps5', 'PS5', 'PS5 consoles on 4K TVs.', 13000, '{"display": "4K TV"}', 1);
+
+insert into public.stations (id, tier_id, label, is_active, is_app_bookable) values
+  ('00000000-0000-4000-8000-000000037101', '00000000-0000-4000-8000-000000000371', 'STD-01', true, true),
+  ('00000000-0000-4000-8000-000000037102', '00000000-0000-4000-8000-000000000371', 'STD-02', true, true),
+  ('00000000-0000-4000-8000-000000037103', '00000000-0000-4000-8000-000000000371', 'STD-03', true, false),
+  ('00000000-0000-4000-8000-000000037104', '00000000-0000-4000-8000-000000000371', 'STD-04', true, false),
+  ('00000000-0000-4000-8000-000000037105', '00000000-0000-4000-8000-000000000371', 'STD-05', true, false),
+  ('00000000-0000-4000-8000-000000037106', '00000000-0000-4000-8000-000000000371', 'STD-06', false, false),
+  ('00000000-0000-4000-8000-000000037201', '00000000-0000-4000-8000-000000000372', 'PS5-01', true, false),
+  ('00000000-0000-4000-8000-000000037202', '00000000-0000-4000-8000-000000000372', 'PS5-02', true, false);
+
+insert into public.cafe_games (cafe_id, game_id)
+select '00000000-0000-4000-8000-000000000307', g.id
+from public.games g
+where g.slug in ('valorant', 'counter-strike-2', 'ea-sports-fc-26', 'gta-v');
+
+-- Invites for the test personas ----------------------------------------------------------------------
+-- The owner (…0002) and staff (…0003) test numbers of supabase/config.toml become members when they first
+-- sign in. They never expire in practice, so a long-lived local stack keeps its personas; an invite made
+-- in the app expires after 14 days.
+
+insert into public.cafe_invites (id, cafe_id, phone, role, expires_at) values
+  ('00000000-0000-4000-8000-000000000601', '00000000-0000-4000-8000-000000000301', '919999900002', 'owner', timestamptz '2099-12-31 23:59:00+05:30'),
+  ('00000000-0000-4000-8000-000000000602', '00000000-0000-4000-8000-000000000307', '919999900002', 'owner', timestamptz '2099-12-31 23:59:00+05:30'),
+  ('00000000-0000-4000-8000-000000000603', '00000000-0000-4000-8000-000000000301', '919999900003', 'staff', timestamptz '2099-12-31 23:59:00+05:30');
 
 -- Promotions ---------------------------------------------------------------------------------------
 -- Instants are given in IST (+05:30) and stored as timestamptz (ADR 0009).
