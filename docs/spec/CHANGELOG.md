@@ -13,8 +13,8 @@ The last of M2's six parts: a cafe goes from a draft to listed, with its owner's
 - `docs/spec/09-partner-app.md`, `README.md` — status, decisions, layout and how to run the tests.
 - Differs from the plan (`iteration-2/05-partner-app.md`): an owner who accepted an earlier version of the terms is asked again; the sign-in page links to both legal pages. The CI step comes before the refused builds, not after them, because they share the `.next` folder.
 - Found on the way: the cafe's navigation bar covered the open account menu on a wide screen; menus now sit above it.
-- Evidence (25 December): the end-to-end tests pass, and two deliberate breakages each fail them; the team, preview, hide and list-again flows as owner, second owner, staff and operator were walked through in Chromium at 360 and 1,366 px, with no horizontal scroll.
-- Not done: the sample photos could not be loaded where this was tested, so the preview's pictures have not been seen; the screens have not run against a Supabase stack or on a real phone.
+- Evidence (25 December): the end-to-end tests pass, and two deliberate breakages each fail them; the team, preview, hide and list-again flows as owner, second owner, staff and operator were walked through in Chromium at 360 and 1,366 px, with no horizontal scroll. The same flow also ran from the browser against the pinned CLI's stack, from the draft to a cafe that anyone can read, and there the editors of part five too: a taken label, the only owner stepping down, hiding and listing again.
+- Not done: the sample photos could not be loaded where this was tested, so the preview's pictures have not been seen; nothing has run on a real phone or a hosted project.
 
 ## 2026-12-25 — Iteration 2, M2: the listing editor in the partner app
 
@@ -27,7 +27,7 @@ The fifth of M2's six parts: the founder starts a cafe from a phone, and its own
 - `src/features/cafes/` — the navigation bar, a wrapper for every screen inside a cafe, and `useCafeWrite`, which reads the cafe again after each change.
 - `docs/spec/09-partner-app.md` — status, decisions and layout.
 - Evidence (25 December): Vitest for everything that is not a component; a production build on sample data walked through in Chromium at 360 and 1,366 px, from a new draft to its stations, with the mistakes a form must catch: no horizontal scroll and nothing in the console.
-- Not done: not tried on a real phone, nor against a Supabase stack from the browser; the repositories underneath are (the contract suite of part three).
+- Not done: not tried on a real phone.
 
 ## 2026-12-25 — Iteration 2, M2: listed-only cafes for players
 
