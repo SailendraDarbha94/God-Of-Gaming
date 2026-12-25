@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 
 import { site } from '@/config/site';
+import { CafeNav } from '@/features/cafes/CafeNav';
 import { CafeSwitcher } from '@/features/cafes/CafeSwitcher';
 import { env } from '@/lib/env';
 import { CafeProvider } from '@/providers/CafeProvider';
@@ -50,6 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </p>
             ) : null}
             <Header />
+            <CafeNav />
             <main id="main" className="flex flex-1 flex-col">
               <SessionGate>{children}</SessionGate>
             </main>

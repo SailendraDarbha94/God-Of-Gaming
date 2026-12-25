@@ -6,17 +6,17 @@ The research behind the product is in [the report](https://claude.ai/artifact/RJ
 
 ## What is in the repository
 
-| Path                                          | Package        | What                                                                                                                   |
-| --------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`                                    | `@gog/web`     | Next.js 16 showcase website: cafes, areas, events, download, for cafes. No booking, no accounts (ADR 0004).            |
-| `apps/player`                                 | `@gog/player`  | Expo SDK 58 player app: explore, cafe detail, squad booking (hold → confirm), my bookings, phone OTP sign-in.          |
-| `apps/partner`                                | `@gog/partner` | Next.js 16 partner dashboard for cafe owners, staff and the founder (ADR 0013). Iteration 2: only its scaffold so far. |
-| `packages/domain`                             | `@gog/domain`  | Zod schemas, types and pure rules (prices, slots, opening hours, booking validation). No I/O.                          |
-| `packages/data`                               | `@gog/data`    | Repository interfaces with Supabase and fixture implementations, generated database types, mappers, auth gateway.      |
-| `packages/tsconfig`, `packages/eslint-config` |                | Shared TypeScript and ESLint configuration.                                                                            |
-| `supabase/`                                   |                | Postgres migrations, SQL functions, RLS policies, pgTAP tests, seed, the Send SMS hook, and a no-Docker local shim.    |
-| `scripts/figma-board`                         |                | Draws the player app in Figma from its code: every state of every route, the flow and the tokens (`pnpm board:build`). |
-| `docs/`                                       |                | ADRs, the iteration spec, and design notes (`docs/design`).                                                            |
+| Path                                          | Package        | What                                                                                                                                                                 |
+| --------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`                                    | `@gog/web`     | Next.js 16 showcase website: cafes, areas, events, download, for cafes. No booking, no accounts (ADR 0004).                                                          |
+| `apps/player`                                 | `@gog/player`  | Expo SDK 58 player app: explore, cafe detail, squad booking (hold → confirm), my bookings, phone OTP sign-in.                                                        |
+| `apps/partner`                                | `@gog/partner` | Next.js 16 partner dashboard for cafe owners, staff and the founder (ADR 0013). Iteration 2: sign-in, the new-cafe form and the listing and stations editors so far. |
+| `packages/domain`                             | `@gog/domain`  | Zod schemas, types and pure rules (prices, slots, opening hours, booking validation). No I/O.                                                                        |
+| `packages/data`                               | `@gog/data`    | Repository interfaces with Supabase and fixture implementations, generated database types, mappers, auth gateway.                                                    |
+| `packages/tsconfig`, `packages/eslint-config` |                | Shared TypeScript and ESLint configuration.                                                                                                                          |
+| `supabase/`                                   |                | Postgres migrations, SQL functions, RLS policies, pgTAP tests, seed, the Send SMS hook, and a no-Docker local shim.                                                  |
+| `scripts/figma-board`                         |                | Draws the player app in Figma from its code: every state of every route, the flow and the tokens (`pnpm board:build`).                                               |
+| `docs/`                                       |                | ADRs, the iteration spec, and design notes (`docs/design`).                                                                                                          |
 
 ## Prerequisites
 

@@ -9,12 +9,14 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
-import { getRepositories } from '@/lib/repositories';
+import { isNotFound } from '@/lib/errors';
+import { getRepositories, type Repositories } from '@/lib/repositories';
 import { useSession } from '@/providers/SessionProvider';
 
 export const cafeKeys = {
   mine: ['cafes'] as const,
   one: (cafeId: Uuid | null) => ['cafe', cafeId] as const,
+  isOperator: ['operator'] as const,
 };
 
 /**
@@ -62,5 +64,35 @@ export function useCafe(cafeId: Uuid | null): UseQueryResult<PartnerCafe> {
     queryKey: cafeKeys.one(cafeId),
     queryFn:
       cafeId !== null && isListRead ? () => getRepositories().partner.getCafe(cafeId) : skipToken,
+  });
+}
+
+/** Whether to offer what only an operator may do; the database decides whether it is allowed. */
+export function useIsOperator(): UseQueryResult<boolean> {
+  const isSignedIn = useSession().state.status === 'signed_in';
+  return useQuery({
+    queryKey: cafeKeys.isOperator,
+    queryFn: isSignedIn ? () => getRepositories().partner.isOperator() : skipToken,
+  });
+}
+
+/**
+ * A change to one cafe. It stays pending until the cafe has been read again, so a form never falls back
+ * to what was there before. A cafe the caller has just lost is read again too, and its screen says so.
+ */
+export function useCafeWrite<TInput, TResult>(
+  cafeId: Uuid,
+  write: (repositories: Repositories, input: TInput) => Promise<TResult>,
+): UseMutationResult<TResult, Error, TInput> {
+  const queryClient = useQueryClient();
+  const readAgain = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: cafeKeys.one(cafeId) }),
+      queryClient.invalidateQueries({ queryKey: cafeKeys.mine }),
+    ]);
+  return useMutation({
+    mutationFn: (input) => write(getRepositories(), input),
+    onSuccess: readAgain,
+    onError: (error) => (isNotFound(error) ? readAgain() : undefined),
   });
 }

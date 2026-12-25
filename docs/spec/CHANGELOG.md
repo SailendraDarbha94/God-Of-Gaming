@@ -2,6 +2,19 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Iteration 2, M2: the listing editor in the partner app
+
+The fifth of M2's six parts: the founder starts a cafe from a phone, and its owner or the founder writes the listing.
+
+- `apps/partner/src/app/(app)/ops/new-cafe/`, `src/features/ops/` — "New draft cafe", for operators: name, area, address, position and web address, then straight to the listing.
+- `src/features/listing/` — details, weekly hours and games, each saved on its own. The position comes from the phone, a Google Maps link or a copied pair, or typing.
+- `src/features/stations/` — tiers with their price, specs and order; stations one by one or as a range ("PC-01 to PC-12"); "Sold in the app".
+- `src/components/form/`, `ConfirmButton.tsx`, `src/lib/save-error.ts` — the parts every form shares: what is wrong at the top and next to the field, and why a save was refused.
+- `src/features/cafes/` — the navigation bar, a wrapper for every screen inside a cafe, and `useCafeWrite`, which reads the cafe again after each change.
+- `docs/spec/09-partner-app.md` — status, decisions and layout.
+- Evidence (25 December): Vitest for everything that is not a component; a production build on sample data walked through in Chromium at 360 and 1,366 px, from a new draft to its stations, with the mistakes a form must catch: no horizontal scroll and nothing in the console.
+- Not done: not tried on a real phone, nor against a Supabase stack from the browser; the repositories underneath are (the contract suite of part three).
+
 ## 2026-12-25 — Iteration 2, M2: listed-only cafes for players
 
 The fourth of M2's six parts: a cafe that is listed but not taking app bookings says so and sends players to its own number, and the app offers only starts and seats the cafe sells there (ADR 0016).

@@ -31,6 +31,8 @@
   html {
     color-scheme: dark;
     -webkit-text-size-adjust: 100%;
+    /* Focus must not land under the bar at the bottom of a phone's screen (WCAG 2.2 SC 2.4.11). */
+    scroll-padding-bottom: 5rem;
   }
 
   body {
@@ -75,6 +77,10 @@
     @apply border-field-border bg-surface text-text hover:border-muted border;
   }
 
+  .btn-danger {
+    @apply border-danger bg-surface text-danger hover:border-text border;
+  }
+
   /* A row of a dropdown panel, as a link or a button. */
   .menu-item {
     @apply hover:bg-surface flex min-h-11 w-full flex-col items-start justify-center rounded-md px-3 py-2.5 text-left;
@@ -86,7 +92,17 @@
 
   /* The column every signed-in screen sits in, and its heading. */
   .page {
-    @apply mx-auto w-full max-w-6xl px-4 py-8;
+    /* The extra room at the bottom clears the cafe's navigation bar on a phone. */
+    @apply mx-auto w-full max-w-6xl px-4 pt-8 pb-24 md:pb-8;
+  }
+
+  /* One part of a screen, on its own surface. */
+  .panel {
+    @apply border-border bg-surface rounded-lg border p-4;
+  }
+
+  .panel-title {
+    @apply font-display text-lg font-bold;
   }
 
   .page-title {
