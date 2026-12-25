@@ -10,7 +10,7 @@ This is the partner app's living specification. Milestone M0 of iteration 2 crea
 
 **M1, 25 December 2026: sign in and see my cafes.** Built: sign-in by phone and code, with "Resend code" after 60 seconds; `src/lib/repositories.ts`, and the query, session and cafe providers; `/`, `/cafes` and `/cafes/[cafeId]`; the header with the cafe switcher, "Check for invitations" and the account menu.
 
-**M2, 25 December 2026: write a listing.** Built: `/ops/new-cafe`, with "New draft cafe" on `/cafes` for operators; `/cafes/[cafeId]/listing` (details, hours, games) and `/cafes/[cafeId]/stations` (tiers and stations), which staff can read; `/cafes/[cafeId]/team`, and leaving a cafe from the account menu; `/cafes/[cafeId]/preview`, with the publish checklist, the owner's acceptance, Publish, Hide and List again; `/terms` and `/privacy`, both drafts; the navigation bar to these pages; the end-to-end tests, in CI too. Everything else on this page is still to build.
+**M2, 25 December 2026: list, staff and publish a cafe.** Built: `/ops/new-cafe`, with "New draft cafe" on `/cafes` for operators; `/cafes/[cafeId]/listing` (details, hours, games) and `/cafes/[cafeId]/stations` (tiers and stations), which staff can read; `/cafes/[cafeId]/team`, and leaving a cafe from the account menu; `/cafes/[cafeId]/preview`, with the publish checklist, the owner's acceptance, Publish, Hide and List again; `/terms` and `/privacy`, both drafts; the navigation bar to these pages; the end-to-end tests, in CI too. Everything else on this page is still to build.
 
 Decided while building M2, where this page was silent:
 
