@@ -36,7 +36,7 @@ export default function CafeScreen() {
           message="It may have paused bookings, or the link is out of date."
           actionLabel="Back to Explore"
           onAction={() => {
-            router.replace('/');
+            router.dismissTo('/');
           }}
         />
       </Screen>

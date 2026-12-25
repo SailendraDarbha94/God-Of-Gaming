@@ -2,7 +2,7 @@
 
 21 November 2026. Code: `main` at `5e328b9`. Scope: `apps/player`.
 
-The Figma board of the player app (`scripts/figma-board`) was made by translating every component and route of the app, line by line, into a drawing. Reading the code that closely turned up things that look unintended, inconsistent or unfinished. This is the list. Nine entries were fixed on 22 November 2026 and say so; the rest are open. **Nothing was run on a device**, the fixes included: the app had not yet had its first run on a simulator when this was written.
+The Figma board of the player app (`scripts/figma-board`) was made by translating every component and route of the app, line by line, into a drawing. Reading the code that closely turned up things that look unintended, inconsistent or unfinished. This is the list. Nine entries were fixed on 22 November 2026 and entry 9 on 25 December 2026, and say so; the rest are open. **Nothing was run on a device**, the fixes included: the app had not yet had its first run on a simulator when this was written.
 
 Every entry was checked twice after it was first noted: one reader went back to the code and tried to refute it, and another looked for what the spec, the ADRs and the code comments say about it. Of 105 notes, 8 turned out to be about the drawing and are left out, none was refuted, and 13 had a detail corrected. The rest are merged where several screens showed the same thing, which leaves 69 entries, plus 14 that need no action.
 
@@ -15,7 +15,7 @@ Every entry was checked twice after it was first noted: one reader went back to 
 
 ## Look at these first
 
-- **9. A cafe opened from a link at a cold start has no way back** (high, needs a device)
+- **9. A cafe opened from a link at a cold start has no way back** (high, fixed 25 December, still to be seen on a device)
 - **35. On the live database the hold screen may stay on "ON HOLD, 0:00"** (medium, needs a device)
 - **1. Buttons sit at the left under centred text in every empty and error state** (medium, fixed 22 November)
 - **50. Privacy, Terms and Website can open localhost in a release build** (medium)
@@ -116,6 +116,7 @@ When a cafe link opens the app from closed, the redirect swaps itself for the ca
 
 - Where: app/cafes/[slug].tsx:10-16; app/_layout.tsx:28-60 (no unstable_settings); app/cafe/[slug].tsx:38-40,114-119; app/booking/[id].tsx:47-49,218; node_modules/expo-router/build/getReactNavigationConfig.js:84-89; node_modules/expo-router/build/fork/useLinking.native.js:108-131; node_modules/expo-router/build/link/Redirect.js:15-31; node_modules/expo-router/build/react-navigation/native-stack/views/NativeStackView.native.js:183
 - On a device: Force-quit the app, then open gog://cafes/<a live cafe slug> (or the https cafe link on a build with a verified host). Check whether the cafe header shows a back arrow and whether there is any way to reach Explore on iOS; on Android check what system back does. Then repeat with the app already open on Explore and confirm the back arrow returns there.
+- **Fixed on 25 December 2026, not yet seen on a device:** the root layout names the tabs as its anchor (`app/_layout.tsx`, `unstable_settings`), so a cafe opened by a link has them beneath it and the back button leads to Explore. The way out of a dead link (`app/cafe/[slug].tsx`, `app/+not-found.tsx`, `src/components/RedirectToExplore.tsx`) goes back to those tabs instead of opening a second Explore on top.
 
 ### 10. A failed refresh replaces a loaded cafe with the error screen
 
