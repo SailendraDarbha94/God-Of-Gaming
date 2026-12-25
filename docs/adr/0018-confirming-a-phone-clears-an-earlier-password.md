@@ -1,7 +1,7 @@
 # 0018. Confirming a phone clears an earlier password
 
 Date: 2026-12-25
-Status: Proposed
+Status: Accepted
 Amends: ADR 0014 (what protects a number that someone registered before its holder)
 
 ## Context
