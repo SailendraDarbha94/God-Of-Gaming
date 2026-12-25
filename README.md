@@ -56,7 +56,7 @@ Run the partner dashboard with sample data, no backend needed, on port 3001 (the
 NEXT_PUBLIC_GOG_DATA_SOURCE=fixtures pnpm dev:partner
 ```
 
-Then open http://localhost:3001. Its environment is described in `apps/partner/.env.example`: everything it reads is public and inlined into the browser bundle, so `next.config.ts` refuses a service-role key before anything is built, and on Vercel it refuses sample data on the production deployment (`docs/spec/09-partner-app.md`).
+Then open http://localhost:3001 and sign in with the code 123456 and a sample number: `99999 00002` owns two cafes, `99999 00003` is on the staff of one, `99999 00009` is the platform operator, and any other number has no cafe. Its environment is described in `apps/partner/.env.example`: everything it reads is public and inlined into the browser bundle, so `next.config.ts` refuses a service-role key before anything is built, and on Vercel it refuses sample data on the production deployment (`docs/spec/09-partner-app.md`).
 
 ## Database
 

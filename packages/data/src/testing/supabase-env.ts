@@ -1,4 +1,4 @@
-import { isAuthError, type SupportedStorage } from '@supabase/supabase-js';
+import type { SupportedStorage } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { SupabaseAuthGateway } from '../auth/supabase-auth';
 import { createNativeClient, type DataClient } from '../client';
@@ -100,7 +100,7 @@ export async function signInToStack(
   try {
     await auth.signInWithPhone(phone);
   } catch (error) {
-    if (!isSmsRateLimit(error)) {
+    if (!(error instanceof DataError && error.code === 'rate_limited')) {
       throw error;
     }
     await new Promise((resolve) => setTimeout(resolve, SMS_WAIT_MS));
@@ -108,14 +108,6 @@ export async function signInToStack(
   }
   await auth.verifyOtp(phone, target.otp);
   return client;
-}
-
-function isSmsRateLimit(error: unknown): boolean {
-  return (
-    error instanceof DataError &&
-    isAuthError(error.cause) &&
-    error.cause.code === 'over_sms_send_rate_limit'
-  );
 }
 
 function memoryStorage(): SupportedStorage {

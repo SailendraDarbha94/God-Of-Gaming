@@ -77,7 +77,7 @@ src/
                                text (a quoted or `Bearer ` paste), every JWT in the value, without ever quoting the key (ADR 0011)
   by-name.ts                   byName — the one `localeCompare('en')` ordering for named lists, used by the dataset and both
                                catalog implementations
-  errors.ts                    DataError (codes transport | rejected | invalid_response | auth), PostgrestFailure,
+  errors.ts                    DataError (codes transport | rejected | invalid_response | auth | rate_limited), PostgrestFailure,
                                isTransportFailure, dataErrorFromPostgrest
   parse.ts                     parseOrThrow, parseRows — Zod parse of unknown rows, invalid_response on failure
   columns.ts                   InstantColumn, TimeColumn, instantFromEpochMs — PostgREST '+00:00' instants and
@@ -104,8 +104,11 @@ src/
   auth/
     index.ts                   barrel for the "./auth" export
     gateway.ts                 AuthSession schema and interface AuthGateway { signInWithPhone(phone), verifyOtp(phone, token),
-                               signOut(), getSession(), onAuthStateChange(cb): () => void }
+                               signOut(), getSession(), onAuthStateChange(cb): () => void }; signOut ends this device's
+                               session only, because one account serves both apps
     supabase-auth.ts
+    supabase-auth.test.ts      against a stack: the account's other sessions outlive a sign-out; a refusal for asking too
+                               soon is rate_limited
     fixture-auth.ts            FixtureAuthGateway (OTP FIXTURE_OTP = '123456'), userIdForPhone
   fixtures/
     index.ts                   barrel for the "./fixtures" export
@@ -156,7 +159,7 @@ The fixture repositories and the fixture auth gateway share a `FixtureWorld`, as
 
 Storage keys: the player passes `gog-player-auth` and the partner app `gog-partner-auth`. supabase-js would otherwise derive the key from the API host, so moving the API to another domain would sign everyone out.
 
-The Supabase contract suites (`catalog/supabase-catalog.test.ts`, `booking/supabase-booking.test.ts`, `partner/supabase-partner.test.ts`) run only when `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` point at a seeded stack and otherwise skip with the reason in the suite name; CI's `database` job runs them against `supabase start`. The numbers they sign in with default to the test numbers of `supabase/config.toml` (`GOG_TEST_SUPABASE_PHONE`, `…_OWNER_PHONE`, `…_STAFF_PHONE`, `…_STRANGER_PHONE`, `…_OPERATOR_PHONE`), with the code in `GOG_TEST_SUPABASE_OTP`; the operator's number must also be in `platform_operators`. The catalog suite runs twice there, signed out and signed in as the owner, who is a member of a draft cafe: both runs expect the same six cafes, which holds the public policies to ADR 0015. Against a stack the test files run one after another (`vitest.config.ts`), because they share one database and sign the same numbers in; `signInToStack` waits six seconds and asks once more when GoTrue refuses a second code within its five-second limit.
+The Supabase contract suites (`catalog/supabase-catalog.test.ts`, `booking/supabase-booking.test.ts`, `partner/supabase-partner.test.ts`) and `auth/supabase-auth.test.ts` run only when `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` point at a seeded stack and otherwise skip with the reason in the suite name; CI's `database` job runs them against `supabase start`. The numbers they sign in with default to the test numbers of `supabase/config.toml` (`GOG_TEST_SUPABASE_PHONE`, `…_OWNER_PHONE`, `…_STAFF_PHONE`, `…_STRANGER_PHONE`, `…_OPERATOR_PHONE`), with the code in `GOG_TEST_SUPABASE_OTP`; the operator's number must also be in `platform_operators`. The catalog suite runs twice there, signed out and signed in as the owner, who is a member of a draft cafe: both runs expect the same six cafes, which holds the public policies to ADR 0015. Against a stack the test files run one after another (`vitest.config.ts`), because they share one database and sign the same numbers in; `signInToStack` waits six seconds and asks once more when GoTrue refuses a second code within its five-second limit.
 
 `exports` map: `"."`, `"./client"`, `"./catalog"`, `"./booking"`, `"./auth"`, `"./partner"`, `"./fixtures"`, `"./testing"`, `"./factory"`. The root barrel does not re-export `./partner`, because the player app imports the root. The web app is allowed `./client`, `./catalog`, `./factory` (only `createCatalogRepository`; the lint rule names the two other creators), `./fixtures` and `./testing`; never `.`, because the root barrel re-exports `./booking` and `./auth`. Banning the root removes the web app's only route to `DataError` (`errors.ts` is on the root barrel alone); nothing under `apps/web/src` uses it today, and if it ever does, add an `"./errors"` entry to the `exports` map rather than re-allowing `.`.
 

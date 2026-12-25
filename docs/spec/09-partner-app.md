@@ -6,7 +6,22 @@ This is the partner app's living specification. Milestone M0 of iteration 2 crea
 
 ## Status
 
-**M0, 17 November 2026: the scaffold.** Built: the root layout (fonts, `noindex` metadata, the design tokens); the `(app)` group under the client-only shell (`ClientShell` loads `AppShell` with `next/dynamic` and `ssr: false`); `/`, which sends everyone to `/sign-in` until M1 has sessions; `/sign-in`, the phone step, which does nothing yet ("Sign-in isn't connected yet."); `robots.txt`, `not-found` and `error`; `src/lib/env.ts` with its tests; `next.config.ts` with the build-time gate and the security headers; `pnpm dev:partner` on port 3001 and the `partner` entry of `.claude/launch.json`. CI builds the app against fixtures, runs the two refusal builds, and proves every rule of the gate case by case (`check:gate`). Everything else on this page is still to build.
+**M0, 17 November 2026: the scaffold.** Built: the root layout (fonts, `noindex` metadata, the design tokens); the `(app)` group under the client-only shell (`ClientShell` loads `AppShell` with `next/dynamic` and `ssr: false`); `/`, which sends everyone to `/sign-in` until M1 has sessions; `/sign-in`, the phone step, which does nothing yet ("Sign-in isn't connected yet."); `robots.txt`, `not-found` and `error`; `src/lib/env.ts` with its tests; `next.config.ts` with the build-time gate and the security headers; `pnpm dev:partner` on port 3001 and the `partner` entry of `.claude/launch.json`. CI builds the app against fixtures, runs the two refusal builds, and proves every rule of the gate case by case (`check:gate`).
+
+**M1, 25 December 2026: sign in and see my cafes.** Built: sign-in by phone and code, with "Resend code" after 60 seconds; `src/lib/repositories.ts`, and the query, session and cafe providers; `/`, `/cafes` and `/cafes/[cafeId]`; the header with the cafe switcher, "Check for invitations" and the account menu. Everything else on this page is still to build.
+
+Decided while building M1, where this page was silent:
+
+- `/cafes/[cafeId]` is a read-only overview: status, app bookings, details, hours, stations and closures. It is where `/` sends someone with one cafe until the board exists (M3). The navigation bar comes with the pages it leads to (M2 and M3), and so do "New draft cafe" and "Needs attention" for operators.
+- One component, `components/SessionGate`, sends people to the right side of sign-in, so no screen checks for a session. It keys the screens by the person, so nothing of the last person's screen survives when someone else signs in, in this tab or another.
+- The shell reads "My cafes" whenever it has a session, and that read is what accepts invitations. A cafe's own page waits for it, so a link to a cafe the person was only just invited to opens.
+- Requests are sent even when the browser says it is offline (`networkMode: 'always'`). TanStack Query would otherwise hold them back: a screen would load for ever, and a change made at the counter would go through by itself later, after the app should have said "Nothing was saved".
+- A stored session that needs refreshing while the server does not answer reads "No connection" after 8 seconds, not the sign-in page, and carries on by itself when the connection is back.
+- Signing out ends the session on that device only (`docs/spec/04-packages.md`). supabase-js ends every session of the account by default, and signing out of the player app would then have silenced the counter PC, which this page says stays signed in until someone signs out.
+- A read that fails says "No connection. Check the internet and try again."; "Nothing was saved" is for writes. What was already loaded stays on screen, marked as possibly out of date.
+- The sign-in forms have one field each, so the error sits next to the field, which takes focus, with no summary above it.
+
+Known limit: with no connection, a link to a cafe's page can end on the browser's own offline page, because that page's frame comes from the server. The page already open keeps working.
 
 Found while building M0:
 
@@ -14,7 +29,7 @@ Found while building M0:
 - `next start` over a fixtures build serves `/sign-in`, `/` and `/robots.txt` with status 200, every security header below and `X-Robots-Tag: noindex, nofollow`; the sign-in page has no horizontal scroll at 360 px or at 1366 by 768, and the browser reports no CSP violation in development (Next's HMR socket passes `connect-src 'self'`).
 - Added to this specification in M0: on fixtures the shell shows a one-line note, "Sample data: nothing here is real, and each browser tab has its own copy", because each tab holds its own fixture world; `components/ShellLoading` is what the server renders in place of the shell.
 - Three review rounds of the M0 tree (17 November 2026) led to these changes here. The gate refuses an unknown data source, URLs that `env.ts` would refuse, and a secret anywhere in the key's value; the shared rule in `@gog/data` changed with it, and a scratch comparison over 62 keys and 33 URLs found no case where the gate and `env.ts` disagree. `scripts/check-build-gate.sh` proves the gate case by case; with the `anon` test inverted, it failed. Form fields got a border with enough contrast. The lint boundary also refuses `import()`, including a non-literal specifier, in JavaScript files as well (`docs/spec/04-packages.md`).
-- Still missing from the scaffold, each with the work that needs it: `client-only` with `repositories.ts` (M1), `@playwright/test`, `playwright.config.ts` and the `e2e` script with the smoke test, whose flow needs the board (M3), and the `/terms` and `/privacy` pages.
+- Still missing from the scaffold, each with the work that needs it: `@playwright/test`, `playwright.config.ts` and the `e2e` script with the smoke test, whose flow needs the board (M3), and the `/terms` and `/privacy` pages.
 
 ## Rules every screen follows
 
@@ -33,6 +48,7 @@ Everything except `/terms`, `/privacy` and `robots.txt` lives in the `(app)` rou
 | `/`                        | everyone                                 | Redirects: signed out to `/sign-in`; one cafe and not an operator to that cafe's board; otherwise `/cafes`                                                                                                                                                                                                                                                                                   |
 | `/sign-in`                 | everyone                                 | Phone (`+91` fixed, ten digits through `normaliseIndianMobileInput`, no `maxLength` so autofill is not cut), then the six-digit code (`inputmode="numeric"`, `autocomplete="one-time-code"`), "Resend code" after 60 seconds. On success: `acceptInvites()`, then the redirect of `/`. On fixtures a hint says any number works with code 123456                                             |
 | `/cafes`                   | signed in                                | My cafes: name, area, my role, status, app bookings on or off, a badge with unacknowledged bookings. Each read runs `acceptInvites()` before `listMyCafes()`. Empty state for someone with no cafe: "Ask the cafe's owner, or the founder, to add your number", with "Check for invitations", which calls `acceptInvites()` again. Operators also get "New draft cafe" and "Needs attention" |
+| `/cafes/[cafeId]`          | staff, owner, operator                   | The read-only overview (M1): status, app bookings, details, hours, stations and closures. Someone with no role there reads "This cafe isn't available to you", with the way back to `/cafes`                                                                                                                                                                                                 |
 | `/cafes/[cafeId]/board`    | staff, owner, operator                   | The counter board (below)                                                                                                                                                                                                                                                                                                                                                                    |
 | `/cafes/[cafeId]/listing`  | staff (read), owner, operator            | Details, weekly hours and games, in three sections; "View public page" when the cafe is listed and `NEXT_PUBLIC_WEBSITE_URL` is set                                                                                                                                                                                                                                                          |
 | `/cafes/[cafeId]/stations` | staff (service only), owner, operator    | Tiers and their stations (below)                                                                                                                                                                                                                                                                                                                                                             |
@@ -99,7 +115,7 @@ The website's promise to cafes, "We set your page up and send you the link to ch
   `next typegen` loads the config in the build phase (`node_modules/next/dist/cli/next-typegen.js`), and the partner `typecheck` runs it. It, the smoke test's `next start` and CI's lint, typecheck and test step all run without `VERCEL_ENV` or a key, so the gate does not affect them; a gate that required the URL and key whenever the source is `supabase` (the default) would fail `pnpm check` on every clean clone. `env.ts` still refuses a Supabase source without URL and key in the browser. That makes the partner app's refusal of fixtures and of secret keys a pre-bundle gate, the follow-up ADR 0011 names and the player app still lacks (spec 06).
 
 - On fixtures the shell shows a one-line note above the header, "Sample data: nothing here is real, and each browser tab has its own copy", so nobody mistakes the fixture world for a cafe's real one.
-- `src/lib/repositories.ts`: on its first call, `createServerClock()`; for Supabase, `createBrowserSessionClient({ url, key, storageKey: 'gog-partner-auth', clock })`; then `createCatalogRepository`, `createAuthGateway` and `createPartnerRepositories` with the same options. On fixtures, `{ source: 'fixtures', now: clock.now }` and the shared fixture world, one per tab.
+- `src/lib/repositories.ts`: on its first call, `createServerClock()`; for Supabase, `createBrowserSessionClient({ url, key, storageKey: 'gog-partner-auth', clock })`; then `createAuthGateway` and `createPartnerRepositories`, and `createCatalogRepository` from M2, with the same options. On fixtures, `{ source: 'fixtures', now: clock.now }` and the shared fixture world, one per tab.
 - Providers: `QueryProvider` (TanStack Query; no retries for `PartnerError`, whose codes are answers); `SessionProvider`, as the player's, subscribing to `onAuthStateChange` and removing every query when the session ends or the user changes; `CafeProvider` with the current cafe id from the route and its role.
 - Query keys: `['cafes']`, `['cafe', id]`, `['board', id, from]`, `['members', id]`, `['invites', id]`, `['ops', 'unacknowledged']`, `['ops', 'cafe-cancellations']`, `['catalog', 'areas']`, `['catalog', 'games']`. Every write is a mutation that invalidates the keys it touches.
 - Sign-in uses `AuthGateway` with `toIndianMobileE164`. The session lives in `localStorage` under `gog-partner-auth` and supabase-js refreshes it while the tab is open, so a counter PC stays signed in until someone signs out (`config.toml` sets no session time limit).
@@ -135,12 +151,16 @@ apps/partner/
       layout.tsx          html, fonts (next/font), metadata (noindex), globals.css with tokens under @theme
       (app)/layout.tsx    renders ClientShell (the ssr: false boundary)
       (app)/page.tsx, (app)/sign-in/page.tsx, (app)/cafes/page.tsx
+      (app)/cafes/[cafeId]/page.tsx
       (app)/cafes/[cafeId]/{board,listing,stations,settings,team,preview,photos}/page.tsx
       (app)/ops/page.tsx, (app)/ops/new-cafe/page.tsx
       terms/page.tsx, privacy/page.tsx, robots.ts, not-found.tsx, error.tsx, globals.css
-    components/           ClientShell, AppShell, ShellLoading, Nav, Button, Field, Select, Switch, Sheet, Banner,
-                          Badge, EmptyState, ErrorState, Skeleton
-    features/auth/        SignInScreen, copy.ts
+    components/           ClientShell, AppShell, SessionGate, ShellLoading, AccountMenu, Dropdown, StateMessage
+                          (EmptyState, ErrorState), Banner, Badge, Skeleton, copy.ts; later Nav, Button, Field, Select,
+                          Switch, Sheet
+    features/auth/        SignInScreen, PhoneForm, CodeForm, useSecondsUntil.ts, copy.ts (+ test)
+    features/cafes/       queries.ts, home.ts (+ test), stations.ts (+ test), HomeRedirect, CafesScreen, CafeSwitcher,
+                          CheckInvitations, CafeOverviewScreen, copy.ts (+ test)
     features/board/       queries.ts, floor.ts, alerts.ts, search.ts, BoardScreen, StationRow, BookingCard,
                           BlockSheet, copy.ts, *.test.ts
     features/listing/     queries.ts, coordinates.ts (+ test), DetailsForm, HoursForm, GamesPicker, copy.ts
@@ -151,7 +171,7 @@ apps/partner/
     features/ops/         queries.ts, AttentionList, CafeCancellations, NewCafeForm, copy.ts
     providers/            QueryProvider, SessionProvider, CafeProvider
     config/site.ts        name (working title), the founder's support WhatsApp and email (placeholders)
-    lib/                  env.ts (+ test), repositories.ts, format.ts
+    lib/                  env.ts (+ test), repositories.ts, errors.ts, format.ts
 ```
 
 `floor.ts` (each station's state from the bookings and `now`), `alerts.ts` (which bookings are new, when to sound, when to repeat), `search.ts`, `coordinates.ts` and `labels.ts` (expanding "PC-01 to PC-12") are pure and tested with Vitest. Screens compose hooks and components and hold no rules of their own.

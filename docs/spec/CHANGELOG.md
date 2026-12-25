@@ -2,6 +2,18 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Iteration 2, M1: partner sign-in and "My cafes"
+
+The third of M1's four parts, and the first partner screens that do something: someone signs in with their number and a code, sees their cafes, opens one to read it, switches, and signs out.
+
+- `apps/partner/src/` — the sign-in forms, `/`, `/cafes`, `/cafes/[cafeId]`, the header with the cafe switcher and account menu, the providers, and `lib/repositories.ts`. What `09-partner-app.md` left open and how it was settled is listed there under M1.
+- `packages/data/src/auth/supabase-auth.ts` — `signOut` ends this device's session only. Why: supabase-js ends every session of the account by default, and one account serves both apps, so an owner who signed out of the player app would have signed the counter PC out too. It applies to the player app as well. Evidence: `supabase-auth.test.ts` fails with the old call ("Invalid Refresh Token") and passes with the new one.
+- `packages/data/src/errors.ts` — `DataError` gains `rate_limited`, for a code asked for too soon, so the partner app can say to wait a minute. The player app's copy is unchanged: it still says to check the number.
+- `.github/workflows/ci.yml` — requires tests from `auth/supabase-auth` too.
+- `docs/spec/04-packages.md`, `09-partner-app.md`, `README.md` (the sample numbers) — describe the above.
+- Evidence (25 December, Chromium, production builds). On sample data at 360 by 740 and 1366 by 768: the owner, staff, stranger and operator numbers see two, one, no and seven cafes; switching and signing out work; nothing scrolls sideways; every control is at least 44 px. Against the pinned CLI's stack: a first sign-in joins the cafes that invited the number, a new invitation is joined on the next start and by "Check for invitations", a removed member loses the cafe, two tabs follow each other's sign-out and sign-in, and a lost connection is said in every place it was cut.
+- Not done: no real phone, no other browser than Chromium, no hosted project, and no screen reader. The automated smoke test comes with the board (M3), as planned, so these screens are covered in CI only by unit tests and the build.
+
 ## 2026-12-25 — Iteration 2, M1: the shared packages
 
 The second of M1's four parts: what the partner app calls to sign someone in and list their cafes, over Supabase and over sample data. No screen uses it yet.

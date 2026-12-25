@@ -18,12 +18,13 @@ export type AuthStateListener = (session: AuthSession | null) => void;
 
 /**
  * Phone OTP sign-in (spec 06 `auth/sign-in.tsx`, ADR 0011). `phone` is E.164 with the leading `+`
- * (`+919999900001`). Failures are `DataError` with code `auth` (the provider refused the step) or
- * `transport`.
+ * (`+919999900001`). Failures are `DataError` with code `auth` (the provider refused the step),
+ * `rate_limited` or `transport`.
  */
 export interface AuthGateway {
   signInWithPhone(phone: string): Promise<void>;
   verifyOtp(phone: string, token: string): Promise<AuthSession>;
+  /** Ends the session on this device; the account's other sessions go on. */
   signOut(): Promise<void>;
   getSession(): Promise<AuthSession | null>;
   /** Calls back on every change; returns the unsubscribe function. */

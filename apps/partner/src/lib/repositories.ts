@@ -1,0 +1,45 @@
+import 'client-only';
+
+import type { AuthGateway } from '@gog/data/auth';
+import { createBrowserSessionClient, createServerClock } from '@gog/data/client';
+import { createAuthGateway, type DataSourceOptions } from '@gog/data/factory';
+import { createPartnerRepositories, type PartnerRepository } from '@gog/data/partner';
+
+import { env } from './env';
+
+export interface Repositories {
+  auth: AuthGateway;
+  partner: PartnerRepository;
+}
+
+/** Fixed, so moving the API to another domain signs nobody out (ADR 0013). */
+const SESSION_STORAGE_KEY = 'gog-partner-auth';
+
+function dataSource(): DataSourceOptions {
+  const clock = createServerClock();
+  if (env.data.source === 'fixtures') {
+    return { source: 'fixtures', now: clock.now };
+  }
+  const { url, anonKey: key } = env.data;
+  return {
+    source: 'supabase',
+    client: createBrowserSessionClient({ url, key, storageKey: SESSION_STORAGE_KEY, clock }),
+  };
+}
+
+let repositories: Repositories | undefined;
+
+/**
+ * Everything the app reads and writes through, one set per tab. It is built on the first call and
+ * never at import, so nothing creates a client while a page is prerendered (docs/spec/09-partner-app.md).
+ */
+export function getRepositories(): Repositories {
+  if (repositories === undefined) {
+    const options = dataSource();
+    repositories = {
+      auth: createAuthGateway(options),
+      partner: createPartnerRepositories(options).partner,
+    };
+  }
+  return repositories;
+}

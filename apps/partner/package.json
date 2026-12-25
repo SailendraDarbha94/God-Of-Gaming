@@ -19,6 +19,8 @@
   },
   "dependencies": {
     "@gog/data": "workspace:*",
+    "@gog/domain": "workspace:*",
+    "@tanstack/react-query": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
