@@ -22,7 +22,7 @@ The research behind the product is in [the report](https://claude.ai/artifact/RJ
 
 - Node 22 (`.nvmrc`), pnpm 10 (`corepack enable` or `npm i -g pnpm`).
 - For database work: either Docker (full local Supabase stack via the Supabase CLI) or Homebrew Postgres 17 for the schema-only path below. Supabase CLI 2.116.0, the version CI installs (`.github/workflows/ci.yml`). Homebrew no longer installs it: on 16 November 2026 `brew install supabase/tap/supabase` installs v3 (3.1.0) and `supabase/tap/supabase@2` installs 2.122.1, so run the pinned version with `npx supabase@2.116.0 <command>`; upgrade local and CI together, not to v3 on its own (v3 changes the default target and the `--local`/`--db-url` flags). To run the SQL tests without Docker you need the `pgtap` extension; Homebrew has no formula, so build it from source against `postgresql@17` (`make PG_CONFIG="$(brew --prefix postgresql@17)/bin/pg_config" && make install`, then `cpanm TAP::Parser::SourceHandler::pgTAP` for `pg_prove`), or run them with Docker (`pnpm db:test`).
-- For the player app: Xcode (iOS simulator) or Android Studio, and EAS CLI (`npm i -g eas-cli`) for cloud builds.
+- For the player app: Xcode 26.4 or later (iOS simulator; the minimum for Expo SDK 58) or Android Studio, and EAS CLI (`npm i -g eas-cli`) for cloud builds.
 
 ## Getting started
 
