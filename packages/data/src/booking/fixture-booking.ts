@@ -22,6 +22,7 @@ import { instantFromEpochMs } from '../columns';
 import type { SessionReader } from '../fixtures/session-store';
 import { settle } from '../fixtures/settle';
 import {
+  byLabel,
   releaseSeats,
   sharedFixtureWorld,
   type FixtureCafe,
@@ -30,11 +31,6 @@ import {
 } from '../fixtures/world';
 import { parseAvailabilityRequest } from './availability-request';
 import type { BookingRepository } from './repository';
-
-interface LocatedTier {
-  cafe: FixtureCafe;
-  tier: PartnerTier;
-}
 
 /**
  * The booking flow in memory (ADR 0012), following `create_booking`, `confirm_booking`,
@@ -92,22 +88,29 @@ export class FixtureBookingRepository implements BookingRepository {
     });
   }
 
-  /** `get_availability`: zero rows for an unknown tier, a non-live cafe or a closed weekday. */
+  /**
+   * `get_availability`: zero rows for an unknown tier, a cafe that is not live or not taking app
+   * bookings, or a closed weekday; no free seats inside the cafe's notice or over a closure.
+   */
   private availability(request: AvailabilityRequest): AvailabilitySlot[] {
     const { tierId, day, durationMinutes, stepMinutes } = parseAvailabilityRequest(request);
     this.sweep();
-    const located = this.locateTier(tierId);
-    if (located?.cafe.status !== 'live') {
+    const located = this.world.locateTier(tierId);
+    if (located?.cafe.status !== 'live' || !located.cafe.appBookingsEnabled) {
       return [];
     }
-    const stations = stationsOf(located.tier);
-    return slotStarts(located.cafe.hours, day, { durationMinutes, stepMinutes }).map(
-      (startsAt) => ({
+    const { cafe, tier } = located;
+    const stations = bookableStations(tier);
+    return slotStarts(cafe.hours, day, { durationMinutes, stepMinutes }).map((startsAt) => {
+      const endsAt = addMinutes(startsAt, durationMinutes);
+      const isOnSale =
+        !this.isInsideNotice(cafe, startsAt) &&
+        !this.world.isClosedDuring(cafe.id, startsAt, endsAt);
+      return {
         startsAt,
-        freeSeats: this.freeStations(stations, startsAt, addMinutes(startsAt, durationMinutes))
-          .length,
-      }),
-    );
+        freeSeats: isOnSale ? this.freeStations(stations, startsAt, endsAt).length : 0,
+      };
+    });
   }
 
   /** `create_booking` steps 1–8 (spec 03). */
@@ -129,12 +132,24 @@ export class FixtureBookingRepository implements BookingRepository {
     if (cafe?.status !== 'live') {
       throw new BookingError('cafe_not_bookable', 'cafe is not bookable');
     }
+    if (!cafe.appBookingsEnabled) {
+      throw new BookingError('cafe_not_bookable', 'cafe is not taking app bookings');
+    }
     const tier = cafe.tiers.find((candidate) => candidate.id === tierId);
     if (tier === undefined) {
       throw new BookingError('cafe_not_bookable', 'tier does not belong to this cafe');
     }
+    if (this.isInsideNotice(cafe, startsAt)) {
+      throw new BookingError(
+        'invalid_request',
+        `start must be at least ${cafe.appNoticeMinutes} minutes from now`,
+      );
+    }
     if (!isOpenDuring(cafe.hours, startsAt, endsAt)) {
       throw new BookingError('outside_hours', 'outside opening hours');
+    }
+    if (this.world.isClosedDuring(cafe.id, startsAt, endsAt)) {
+      throw new BookingError('outside_hours', 'the cafe is closed then');
     }
 
     // Step 5: per-caller caps, checked in the same order as SQL so error precedence matches.
@@ -159,13 +174,16 @@ export class FixtureBookingRepository implements BookingRepository {
       throw new BookingError('limit_reached', 'too many upcoming bookings');
     }
 
-    const stations = this.freeStations(stationsOf(tier), startsAt, endsAt).slice(0, seatCount);
+    const stations = this.freeStations(bookableStations(tier), startsAt, endsAt).slice(
+      0,
+      seatCount,
+    );
     if (stations.length < seatCount) {
       throw new BookingError('not_enough_seats', 'not enough free seats');
     }
 
     const booking = Booking.parse({
-      id: this.world.nextBookingId(),
+      id: this.world.nextId('booking'),
       cafe: { id: cafe.id, slug: cafe.slug, name: cafe.name },
       tier: { id: tier.id, name: tier.name, kind: tier.kind },
       status: 'held',
@@ -244,14 +262,9 @@ export class FixtureBookingRepository implements BookingRepository {
     return session.userId;
   }
 
-  private locateTier(tierId: Uuid): LocatedTier | null {
-    for (const cafe of this.world.cafes) {
-      const tier = cafe.tiers.find((candidate) => candidate.id === tierId);
-      if (tier !== undefined) {
-        return { cafe, tier };
-      }
-    }
-    return null;
+  /** Before `now()` plus the cafe's notice, so every past start too. */
+  private isInsideNotice(cafe: FixtureCafe, startsAt: IsoInstant): boolean {
+    return Date.parse(startsAt) < Date.parse(addMinutes(this.now(), cafe.appNoticeMinutes));
   }
 
   private freeStations(stations: Station[], startsAt: IsoInstant, endsAt: IsoInstant): Station[] {
@@ -275,9 +288,7 @@ export class FixtureBookingRepository implements BookingRepository {
   }
 }
 
-/** Active stations of a tier, lowest label first (the allocation order of `create_booking`). */
-function stationsOf(tier: PartnerTier): Station[] {
-  return tier.stations
-    .filter((station) => station.isActive)
-    .sort((a, b) => a.label.localeCompare(b.label, 'en'));
+/** What the app may sell of a tier: active and pledged, lowest label first (`create_booking` 6b). */
+function bookableStations(tier: PartnerTier): Station[] {
+  return tier.stations.filter((station) => station.isActive && station.isAppBookable).sort(byLabel);
 }

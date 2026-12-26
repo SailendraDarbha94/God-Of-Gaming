@@ -1,15 +1,21 @@
 import 'client-only';
 
 import type { AuthGateway } from '@gog/data/auth';
+import type { CatalogRepository } from '@gog/data/catalog';
 import { createBrowserSessionClient, createServerClock } from '@gog/data/client';
-import { createAuthGateway, type DataSourceOptions } from '@gog/data/factory';
-import { createPartnerRepositories, type PartnerRepository } from '@gog/data/partner';
+import {
+  createAuthGateway,
+  createCatalogRepository,
+  type DataSourceOptions,
+} from '@gog/data/factory';
+import { createPartnerRepositories, type PartnerRepositories } from '@gog/data/partner';
 
 import { env } from './env';
 
-export interface Repositories {
+export interface Repositories extends PartnerRepositories {
   auth: AuthGateway;
-  partner: PartnerRepository;
+  /** The public lists the editors choose from: areas and games. */
+  catalog: CatalogRepository;
 }
 
 /** Fixed, so moving the API to another domain signs nobody out (ADR 0013). */
@@ -38,7 +44,8 @@ export function getRepositories(): Repositories {
     const options = dataSource();
     repositories = {
       auth: createAuthGateway(options),
-      partner: createPartnerRepositories(options).partner,
+      catalog: createCatalogRepository(options),
+      ...createPartnerRepositories(options),
     };
   }
   return repositories;

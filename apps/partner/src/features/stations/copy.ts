@@ -1,0 +1,64 @@
+import { formatCount, formatPaise, LISTING_RULES } from '@gog/domain';
+
+const { hourlyRateMinPaise, hourlyRateMaxPaise } = LISTING_RULES;
+
+/** Copy of the stations editor (docs/spec/09-partner-app.md, Copy). */
+export const copy = {
+  title: 'Stations',
+  lead: 'A tier is one kind of station at one price, such as “Standard PC”. Players choose a tier, not a station.',
+  readOnly: 'Staff can read this. Ask an owner to change it.',
+  noTiers: 'No tiers yet. Add one, then its stations.',
+  newTier: 'New tier',
+  addTier: 'Add a tier',
+  editTier: 'Edit tier',
+  cancel: 'Cancel',
+  kind: 'Kind',
+  name: 'Name',
+  rate: 'Price per hour, in rupees',
+  rateHint: `${formatPaise(hourlyRateMinPaise)} to ${formatPaise(hourlyRateMaxPaise)}.`,
+  description: 'Description',
+  specs: 'Specs',
+  specsHint: 'What a player would ask about: graphics card, screen, headset.',
+  specName: 'Spec',
+  specValue: 'Value',
+  addSpec: 'Add a spec',
+  remove: 'Remove',
+  sortOrder: 'Order on the page',
+  sortOrderHint: 'The lowest number comes first.',
+  tierNameTaken: 'Another tier of this cafe has this name. Nothing was saved.',
+  deleteTier: 'Delete tier',
+  tierBooked: "This tier has been booked, so it can't be deleted.",
+  addStations: 'Add stations',
+  labels: 'Labels',
+  labelsHint:
+    'One on a line, or a range such as PC-01 to PC-12. Number them as on the floor, with the zeros, so they stay in order.',
+  labelTaken: 'This cafe already has a station with one of these labels. Nothing was added.',
+  label: 'Label',
+  soldInApp: 'Sold in the app',
+  outOfService: 'Out of service',
+  forApp: 'Sold in the app',
+  counterOnly: 'Counter only',
+  rename: 'Rename',
+  oneLabelTaken: 'Another station here has this label. Nothing was saved.',
+  delete: 'Delete',
+  stationBooked: "This station has been booked, so it can't be deleted.",
+} as const;
+
+export function stationsAdded(count: number): string {
+  return `Added ${formatCount(count, 'station')}.`;
+}
+
+export function deleteTierQuestion(name: string, stations: number): string {
+  return stations === 0
+    ? `Delete ${name}? This can't be undone.`
+    : `Delete ${name} and its ${formatCount(stations, 'station')}? This can't be undone.`;
+}
+
+export function deleteStationQuestion(label: string): string {
+  return `Delete ${label}? This can't be undone.`;
+}
+
+/** The numbered rows of the specs, for the summary of what is wrong and for a screen reader. */
+export function specFieldName(row: number, field: string): string {
+  return `${copy.specs}, row ${row}, ${field.toLowerCase()}`;
+}

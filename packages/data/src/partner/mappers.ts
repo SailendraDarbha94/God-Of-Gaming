@@ -1,4 +1,6 @@
 import {
+  CafeInvite,
+  CafeMember,
   CafeMemberRole,
   CafeStatus,
   PartnerCafe,
@@ -28,6 +30,23 @@ const PartnerCafesRow = z.object({
   role: PartnerRole,
   app_bookings_enabled: z.boolean(),
   unacknowledged_count: z.number(),
+});
+
+const PartnerCafeMembersRow = z.object({
+  user_id: z.string(),
+  role: CafeMemberRole,
+  display_name: z.string().nullable(),
+  phone_last4: z.string(),
+  joined_at: InstantColumn,
+  is_self: z.boolean(),
+});
+
+const PartnerCafeInvitesRow = z.object({
+  invite_id: z.string(),
+  phone: z.string(),
+  role: CafeMemberRole,
+  invited_at: InstantColumn,
+  expires_at: InstantColumn,
 });
 
 const PartnerCafeDocument = z.object({
@@ -120,6 +139,37 @@ export function toPartnerCafeSummary(row: unknown): PartnerCafeSummary {
       unacknowledgedCount: r.unacknowledged_count,
     },
     'PartnerCafeSummary',
+  );
+}
+
+export function toCafeMember(row: unknown): CafeMember {
+  const r = parseOrThrow(PartnerCafeMembersRow, row, 'partner_cafe_members row');
+  return parseOrThrow(
+    CafeMember,
+    {
+      userId: r.user_id,
+      role: r.role,
+      displayName: r.display_name,
+      phoneLast4: r.phone_last4,
+      joinedAt: r.joined_at,
+      isSelf: r.is_self,
+    },
+    'CafeMember',
+  );
+}
+
+export function toCafeInvite(row: unknown): CafeInvite {
+  const r = parseOrThrow(PartnerCafeInvitesRow, row, 'partner_cafe_invites row');
+  return parseOrThrow(
+    CafeInvite,
+    {
+      id: r.invite_id,
+      phone: r.phone,
+      role: r.role,
+      invitedAt: r.invited_at,
+      expiresAt: r.expires_at,
+    },
+    'CafeInvite',
   );
 }
 

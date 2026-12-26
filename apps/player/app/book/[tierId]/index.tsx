@@ -1,3 +1,4 @@
+import { effectiveLeadMinutes } from '@gog/domain';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -15,8 +16,9 @@ import { SeatStepper } from '../../../src/features/booking/SeatStepper';
 import { SlotGrid } from '../../../src/features/booking/SlotGrid';
 import { SlotGridSkeleton } from '../../../src/features/booking/SlotGridSkeleton';
 import { useBookingDraft } from '../../../src/features/booking/useBookingDraft';
+import { isTierBookable } from '../../../src/features/catalog/bookability';
 import { useCafe } from '../../../src/features/catalog/queries';
-import { formatRatePerHour, formatSeats } from '../../../src/lib/format';
+import { formatDuration, formatRatePerHour, formatSeats } from '../../../src/lib/format';
 import { useRouteParams } from '../../../src/lib/params';
 import { spacing } from '../../../src/lib/theme';
 
@@ -83,6 +85,20 @@ export default function BookStepScreen() {
   }
 
   const { data } = cafe;
+  if (!isTierBookable(data, tier)) {
+    return (
+      <Screen>
+        <EmptyState
+          title="Not taking app bookings"
+          message={`${data.name} does not sell ${tier.name} in the app right now.`}
+          actionLabel="See the cafe"
+          onAction={() => {
+            router.dismissTo({ pathname: '/cafe/[slug]', params: { slug: data.slug } });
+          }}
+        />
+      </Screen>
+    );
+  }
   const { day, selectedSlot, availability } = draft;
 
   const continueToReview = () => {
@@ -125,6 +141,9 @@ export default function BookStepScreen() {
       </Section>
 
       <Section title="Start time">
+        <Text variant="caption" tone="muted" style={styles.lead}>
+          {data.name} needs at least {formatDuration(effectiveLeadMinutes(data))} notice.
+        </Text>
         {day === null ? null : availability.isPending ? (
           <SlotGridSkeleton count={draft.expectedSlotCount} />
         ) : availability.isError ? (
@@ -167,6 +186,9 @@ export default function BookStepScreen() {
 const styles = StyleSheet.create({
   skeletons: {
     gap: spacing.md,
+  },
+  lead: {
+    marginBottom: spacing.sm,
   },
   slots: {
     gap: spacing.sm,

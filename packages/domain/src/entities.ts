@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CAFE_BOOKING_RULES } from './constants';
 import { CafeStatus, StationKind } from './enums';
 import { HHMM, IsoInstant, Paise, Slug, Uuid, Weekday } from './scalars';
 
@@ -42,7 +43,10 @@ export const StationTier = z.object({
   name: z.string(),
   description: z.string().nullable(),
   hourlyRatePaise: Paise,
+  /** Stations in service, whoever sells them. */
   stationCount: z.number().int().nonnegative(),
+  /** Those the cafe also pledges to the app: the most a booking can get (ADR 0016). */
+  bookableStationCount: z.number().int().nonnegative(),
   specs: z.record(z.string(), z.string()),
   sortOrder: z.number().int(),
 });
@@ -104,6 +108,20 @@ export const Cafe = z.object({
   amenities: z.array(z.string()),
   whatsapp: z.string().nullable(),
   mapsUrl: z.string().nullable(),
+  /** False on a live cafe means listed only: no app bookings (ADR 0016). */
+  appBookingsEnabled: z.boolean(),
+  /** No app start sooner than this; see `effectiveLeadMinutes`. */
+  appNoticeMinutes: z
+    .number()
+    .int()
+    .min(CAFE_BOOKING_RULES.noticeMinMinutes)
+    .max(CAFE_BOOKING_RULES.noticeMaxMinutes),
+  /** How long after the start the cafe keeps a squad's seats. */
+  noShowGraceMinutes: z
+    .number()
+    .int()
+    .min(CAFE_BOOKING_RULES.graceMinMinutes)
+    .max(CAFE_BOOKING_RULES.graceMaxMinutes),
   images: z.array(CafeImage),
   hours: z.array(OpeningHours),
   tiers: z.array(StationTier),
@@ -137,9 +155,13 @@ export const Profile = z.object({
 });
 export type Profile = z.infer<typeof Profile>;
 
-/** Derived, not stored: a cafe takes bookings when it is live and has at least one station. */
-export function isBookable(cafe: Cafe): boolean {
-  return cafe.status === 'live' && cafe.tiers.some((tier) => tier.stationCount > 0);
+/** Derived, not stored: listed, taking app bookings, and with a station pledged to the app. */
+export function isBookable(cafe: Pick<Cafe, 'status' | 'appBookingsEnabled' | 'tiers'>): boolean {
+  return (
+    cafe.status === 'live' &&
+    cafe.appBookingsEnabled &&
+    cafe.tiers.some((tier) => tier.bookableStationCount > 0)
+  );
 }
 
 /** The cafe's own map link, or a Google Maps search on its coordinates when it has none. */

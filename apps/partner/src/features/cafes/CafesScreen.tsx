@@ -11,7 +11,7 @@ import { CAFE_STATUS_LABELS, formatOnOff, PARTNER_ROLE_LABELS } from '@/lib/form
 
 import { CheckInvitations } from './CheckInvitations';
 import { copy, loadErrorMessage, refreshErrorMessage } from './copy';
-import { useMyCafes } from './queries';
+import { useIsOperator, useMyCafes } from './queries';
 
 function CafeCard({ cafe }: { cafe: PartnerCafeSummary }) {
   return (
@@ -39,6 +39,15 @@ function CafeCard({ cafe }: { cafe: PartnerCafeSummary }) {
       </span>
     </Link>
   );
+}
+
+/** The founder's way to start a cafe; nobody else is offered it. */
+function NewCafeLink() {
+  return useIsOperator().data === true ? (
+    <Link href="/ops/new-cafe" className="btn btn-secondary">
+      {copy.newCafe}
+    </Link>
+  ) : null;
 }
 
 /** Every visit reads the list again, so someone invited a moment ago sees the cafe. */
@@ -76,13 +85,17 @@ export function CafesScreen() {
     return (
       <EmptyState title={copy.noCafesTitle} message={copy.noCafes}>
         <CheckInvitations className="btn btn-primary" />
+        <NewCafeLink />
       </EmptyState>
     );
   }
 
   return (
     <div className="page">
-      <h1 className="page-title">{copy.title}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="page-title">{copy.title}</h1>
+        <NewCafeLink />
+      </div>
       <div className="mt-6">
         {cafes.isError ? <Banner>{refreshErrorMessage(cafes.error)}</Banner> : null}
         <ul className="grid gap-3 md:grid-cols-2">

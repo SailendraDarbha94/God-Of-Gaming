@@ -2,6 +2,81 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-25 — Iteration 2, M2: team, preview and publishing in the partner app
+
+The last of M2's six parts: a cafe goes from a draft to listed, with its owner's agreement, in the partner app alone.
+
+- `apps/partner/src/features/team/` — members and pending invitations, an invite form, changing a role, removing and revoking; `LeaveCafe` in the account menu.
+- `src/features/preview/` — the listing as players see it, what is still missing with links to where it is put right, the owner's acceptance of the terms, Publish, Hide and List again.
+- `src/app/terms/`, `src/app/privacy/`, `src/components/LegalPage.tsx` — the draft partner terms, on the points of open decision 10, and the draft notice for owners and staff (ADR 0017). Neither is counsel's text, and the legal entity is a placeholder (open decision 16).
+- `apps/partner/e2e/`, `playwright.config.ts`, `.github/workflows/ci.yml` — the operator's flow as an end-to-end test, run by CI after the fixtures build. `@playwright/test` is 1.66.1; the plan's 1.65.1 was current on 16 November.
+- `docs/spec/09-partner-app.md`, `README.md` — status, decisions, layout and how to run the tests.
+- Differs from the plan (`iteration-2/05-partner-app.md`): an owner who accepted an earlier version of the terms is asked again; the sign-in page links to both legal pages. The CI step comes before the refused builds, not after them, because they share the `.next` folder.
+- Found on the way: the cafe's navigation bar covered the open account menu on a wide screen; menus now sit above it.
+- Evidence (25 December): the end-to-end tests pass, and two deliberate breakages each fail them; the team, preview, hide and list-again flows as owner, second owner, staff and operator were walked through in Chromium at 360 and 1,366 px, with no horizontal scroll. The same flow also ran from the browser against the pinned CLI's stack, from the draft to a cafe that anyone can read, and there the editors of part five too: a taken label, the only owner stepping down, hiding and listing again.
+- Not done: the sample photos could not be loaded where this was tested, so the preview's pictures have not been seen; nothing has run on a real phone or a hosted project.
+
+## 2026-12-25 — Iteration 2, M2: the listing editor in the partner app
+
+The fifth of M2's six parts: the founder starts a cafe from a phone, and its owner or the founder writes the listing.
+
+- `apps/partner/src/app/(app)/ops/new-cafe/`, `src/features/ops/` — "New draft cafe", for operators: name, area, address, position and web address, then straight to the listing.
+- `src/features/listing/` — details, weekly hours and games, each saved on its own. The position comes from the phone, a Google Maps link or a copied pair, or typing.
+- `src/features/stations/` — tiers with their price, specs and order; stations one by one or as a range ("PC-01 to PC-12"); "Sold in the app".
+- `src/components/form/`, `ConfirmButton.tsx`, `src/lib/save-error.ts` — the parts every form shares: what is wrong at the top and next to the field, and why a save was refused.
+- `src/features/cafes/` — the navigation bar, a wrapper for every screen inside a cafe, and `useCafeWrite`, which reads the cafe again after each change.
+- `docs/spec/09-partner-app.md` — status, decisions and layout.
+- Evidence (25 December): Vitest for everything that is not a component; a production build on sample data walked through in Chromium at 360 and 1,366 px, from a new draft to its stations, with the mistakes a form must catch: no horizontal scroll and nothing in the console.
+- Not done: not tried on a real phone.
+
+## 2026-12-25 — Iteration 2, M2: listed-only cafes for players
+
+The fourth of M2's six parts: a cafe that is listed but not taking app bookings says so and sends players to its own number, and the app offers only starts and seats the cafe sells there (ADR 0016).
+
+- `apps/web/src/components/BookCta.tsx`, `src/app/cafes/[slug]/page.tsx` — "Not taking app bookings", a "Book on WhatsApp" link and the number to call, or the cafe's counter when it gave none, in place of the store badges; the card is headed "Book with the cafe" and the page's description no longer promises booking in the app.
+- `apps/player/app/cafe/[slug].tsx`, `src/features/catalog/bookability.ts` (new), `TierRow.tsx` — the same on the cafe screen, and "Not bookable in the app" on a tier without pledged stations.
+- `apps/player/src/features/booking/` (`slots.ts`, `useBookingDraft.ts`, `SeatStepper.tsx`, `copy.ts`), `app/book/[tierId]/` — days and starts inside the cafe's notice are gone, a line says how much notice it needs, the seats stop at the pledged stations, and a start refused for its time names the notice. A tier the app stopped selling says so instead of showing an empty grid.
+- `packages/domain/src/phone.ts` — `whatsappUrl`, which both apps and the for-cafes page use.
+- `docs/spec/02-domain-model.md`, `05-web.md`, `06-player-app.md` — describe the above.
+- Differs from the plan (`iteration-2/01-scope.md`, M2 acceptance): the website's test renders the component; the player's tests cover the words, the link and the starts but not the screen, because ADR 0010 leaves screens to the type-check and lint.
+- Evidence (25 December): Vitest for both apps; the website's page was looked at in Chromium at 360 and 1,366 px with two sample cafes switched off for the occasion; the player's iOS bundle builds.
+- Not done: the player app's screens have not been seen in a simulator or on a device. No sample cafe is listed only, so seeing this on sample data takes a change to it.
+
+## 2026-12-25 — Iteration 2, M2: the listing rules in the shared packages
+
+The third of M2's six parts: what the apps need to edit, check and publish a listing, on sample data and on Supabase alike.
+
+- `packages/domain/src/partner-inputs.ts` (new) — the inputs of the listing and membership functions with a validator each, which report what the database would refuse, field by field and in words a form can show. `listing-rules.ts` (new) — `publishChecklist` and `previewCafe`. `constants.ts` — `LISTING_RULES`, `CAFE_BOOKING_RULES`, `INVITE_RULES`, `PARTNER_TERMS_VERSION`.
+- `packages/domain/src/entities.ts`, `booking.ts` — `Cafe` carries the app-bookings switch, the notice and the grace period, `StationTier` the count of pledged stations; `isBookable` needs the switch and a pledged station; `effectiveLeadMinutes`, and `validateBookingRequest` takes it.
+- `packages/data/src/partner/` — `ListingRepository` and `MembershipRepository`, for Supabase and for fixtures. `catalog/` — the new public fields and `listGames`. `booking/fixture-booking.ts` — sample bookings now follow the cafe's own rules, as the database's do.
+- Differs from the plan (`iteration-2/04-packages.md`): the schemas of `NewCafeInput` and `CafeDetailsInput` take any text for the slug and the area, because a malformed one would otherwise be reported alone, without the form's other mistakes. `validateStationLabels` is added, for "Add stations". What only M4 and M6 use (closures, booking rules, counter blocks, images, `appBookingsChecklist`, `approvalChecklist`) waits for them.
+- `docs/spec/02-domain-model.md`, `04-packages.md`, `README.md` — describe the above.
+- Evidence (25 December): one contract suite of 38 partner cases runs against the fixtures and against the pinned CLI's stack and passes on both, so the two answer alike, error codes included; on the stack it was run twice in a row to show that it cleans up after itself. The stack run skips publishing, which cannot be undone there; pgTAP 008 covers it. 28 deliberate breakages of the fixture repositories each fail a test.
+- Not done: the apps do not show any of this yet. Nothing has run on a hosted project.
+
+## 2026-12-25 — Iteration 2, M2: bookings follow the cafe's rules
+
+The second of M2's six parts: the database now honours what a cafe decides about app bookings (ADR 0016).
+
+- `supabase/migrations/20261117121700_booking_functions_partner_rules.sql` — `create_booking` refuses a cafe with app bookings off (`GG006`), a start inside the cafe's notice (`GG002`) and a session that meets a closure (`GG003`); it allocates pledged stations only, copies the grace period into the booking, and checks hours and closures again once it holds the tier's lock. `get_availability` shows the same: no rows when app bookings are off, 0 free seats inside the notice and over a closure, and pledged stations only. Signatures, return types and grants are unchanged.
+- `supabase/tests/010_app_inventory.sql` (17 new assertions), `006_availability.sql` (the full count is read on the next Friday instead of 20 November 2026, whose starts are now in the past and so have no free seats).
+- `docs/spec/03-database.md` (Tables; Functions; Tests) — describes the above.
+- Evidence (25 December, on the pinned CLI's stack): all nine pgTAP files pass (568 assertions), and 17 deliberate breakages of the two functions each fail at least one. A closure, and a change of hours, committed while a hold waited for the lock each made the hold fail with `GG003`. The contract suites pass against the stack.
+- Not done: the apps do not explain the new refusals yet, and the fixtures do not apply the rules; those are the next two parts. Nothing has run on a hosted project.
+
+## 2026-12-25 — Iteration 2, M2: the listing database
+
+The first of M2's six parts (`docs/spec/iteration-2/01-scope.md`): what the database needs so that an operator can create a draft cafe, its owner can edit it and manage its team, and it can be published. No app calls these functions yet.
+
+- `supabase/migrations/20261117121400_membership_functions.sql`, `20261117121500_listing_functions.sql`, `20261117121600_publishing_functions.sql` — the 18 functions of the plan (`iteration-2/03-database.md`), with its names, arguments and error codes, and `check_cafe_basics`, an internal check that creating and editing a cafe share.
+- Added to the plan: `delete_station`, `delete_station_tier` and `update_station` take the tier's lock. Why: `create_booking` picks its stations and then writes their seats, so a station deleted between the two would leave a booking with fewer seats than it charges for. Evidence: with two sessions at once, the deletion waits for the hold and is then refused.
+- Decided where the plan is silent: names, addresses, labels and descriptions are stored without the spaces around them; an amenity may not repeat; giving a member the role they already have changes nothing and is not audited.
+- `supabase/tests/008_partner_listing.sql` (new), `001_schema.sql` (the grants; its lists are now sorted the same way whatever the database's collation) — 551 assertions in all nine files.
+- `packages/data/src/database.types.ts` — regenerated.
+- `docs/spec/03-database.md` — describes the above.
+- Evidence (25 December, on the pinned CLI's stack): all nine pgTAP files pass, and 30 deliberate breakages of the new functions each fail at least one assertion. Two owners leaving at the same moment leave one behind.
+- Not done: nothing has run on a hosted project.
+
 ## 2026-12-25 — Two CI failures that came and went
 
 After the pull requests of 25 December were merged, CI failed twice on `main` over code that had just passed. Neither failure came from what was merged; both could hit any push.

@@ -53,7 +53,7 @@ src/
   index.ts            re-exports everything public
   scalars.ts  enums.ts  entities.ts  booking.ts  errors.ts  result.ts  constants.ts
   time.ts  hours.ts  money.ts  slug.ts  counts.ts
-  partner.ts  partner-errors.ts  phone.ts     iteration 2
+  partner.ts  partner-inputs.ts  listing-rules.ts  partner-errors.ts  phone.ts     iteration 2
   *.test.ts           colocated Vitest tests
 ```
 
@@ -87,14 +87,15 @@ src/
     repository.ts              interface CatalogRepository
     supabase-catalog.ts        SupabaseCatalogRepository (PostgREST queries, uses the cafe_cards view, nested selects for Cafe)
     fixture-catalog.ts         FixtureCatalogRepository (in-memory over fixtures/)
-    mappers.ts                 toCity, toArea, toCafeCard, toCafe, toPromotion — each validates its output with the domain schema
+    mappers.ts                 toCity, toArea, toCafeCard, toCafe, toGame, toPromotion — each validates its output with the domain schema
     mappers.test.ts            recorded row shapes → expected domain objects
   booking/
     index.ts                   barrel for the "./booking" export
     repository.ts              interface BookingRepository
     supabase-booking.ts        rpc('get_availability'), rpc('create_booking'), rpc('confirm_booking'), rpc('cancel_booking'),
                                from('my_booking_details') for listMine; maps PostgrestError.code GG001..GG009 → BookingError
-    fixture-booking.ts         in-memory holds: honours station counts, overlaps, expiry, the per-account caps; deterministic ids
+    fixture-booking.ts         in-memory holds: honours station counts, overlaps, expiry, the per-account caps and the cafe's own
+                               rules (switch, notice, closures, pledged stations); deterministic ids
     availability-request.ts    parseAvailabilityRequest — the shape and positivity check both implementations run first, so a
                                malformed request is `invalid_request` on fixtures and on Supabase alike
     mappers.ts                 toBooking (shared by listMine and the three RPC results), toAvailabilitySlot
@@ -115,19 +116,26 @@ src/
     bengaluru.ts               the sample dataset (08-sample-data.md) typed with domain schemas; same UUIDs as seed.sql
     session-store.ts           the in-memory session shared by the fixture auth gateway and the fixture repositories
     world.ts                   FixtureWorld, createFixtureWorld({ now, session? }), sharedFixtureWorld() — the state the
-                               fixture repositories share: the seven cafes, memberships, invites, bookings
+                               fixture repositories share: the seven cafes, memberships, invites, terms, closures, bookings;
+                               it holds the state and the look-ups, the repositories the rules
     settle.ts                  resolves fixture promises on a microtask, so callers never observe synchronous completion
   factory.ts                   createCatalogRepository(options) / createBookingRepository(options) / createAuthGateway(options)
                                where options = { source: 'supabase', client } | { source: 'fixtures', now?, world? }
   partner/                     iteration 2
     index.ts                   barrel for the "./partner" export; also re-exports DataError, because the partner app may not
                                import the package root
-    repositories.ts            interfaces PartnerRepositories { partner } and PartnerRepository
+    repositories.ts            interfaces PartnerRepositories { partner, listing, membership }, PartnerRepository,
+                               ListingRepository and MembershipRepository
     create.ts                  createPartnerRepositories(options), here and not in factory.ts so that banning this one subpath
                                keeps the partner code out of the website and the player app
     supabase-partner.ts        rpc('is_platform_operator'), rpc('accept_cafe_invites'), rpc('partner_cafes'), rpc('partner_cafe')
-    fixture-partner.ts         the same over a FixtureWorld
-    mappers.ts                 toPartnerCafe, toPartnerCafeSummary, toAcceptedInvite
+    supabase-listing.ts        the Listing and Publishing functions of 03-database.md, one method each
+    supabase-membership.ts     the Membership functions
+    fixture-source.ts          what the three fixture repositories share: the world, its clock, the caller
+    fixture-partner.ts         the same three over a FixtureWorld
+    fixture-listing.ts
+    fixture-membership.ts
+    mappers.ts                 toPartnerCafe, toPartnerCafeSummary, toAcceptedInvite, toCafeMember, toCafeInvite
     mappers.test.ts            the recorded partner_cafe document and rows → expected domain objects
     errors.ts                  mapPartnerError(error): PartnerError
     errors.test.ts
@@ -136,14 +144,15 @@ src/
     catalog-contract.ts        describeCatalogRepository(name, factory) — shared Vitest suite run against both implementations
     booking-contract.ts        describeBookingRepository(name, factory) — factory returns { repository, now(), advanceMinutes?, signedOut? }
     partner-contract.ts        describePartnerRepositories(name, factory) — factory returns one persona per role
-                               { operator, owner, staff, stranger }, each with its own repositories over one backend
+                               { operator, owner, staff, stranger }, each with its own repositories over one backend, and
+                               now() and canPublish (false on a stack, where a published cafe never returns to draft)
     supabase-env.ts            reads GOG_TEST_SUPABASE_* so the Supabase suites run only against a real stack; signInToStack
   index.ts
 ```
 
 Small files named after what they export (spec 07) is why `errors.ts`, `parse.ts`, `columns.ts`, `booking/mappers.ts` and `auth/fixture-auth.ts` exist beyond the first draft of this list; the `index.ts` barrels are what the `exports` map points at.
 
-Catalog queries: `getCafe` selects `tiers:station_tiers(*, stations(id))` and the mapper sets `stationCount = stations.length` (RLS already hides inactive stations and non-live cafes). Do not use PostgREST aggregates (`stations(count)`); they are off by default on Supabase (`db-aggregates-enabled = false`), so the request errors. `listCafes` reads `cafe_cards`, whose `station_count` is computed in SQL. `cafe_cards` inner-joins `areas` and `cities`, so a live cafe in a non-live city is absent from cards, and `getCafe(slug)` returns `null` for it as well: the `areas` and `cities` policies hide the embeds a `Cafe` requires, so the query uses `areas!inner(…, cities!inner(…))` and the fixture applies the same live-city rule. Both implementations finish ordering client-side (`localeCompare('en')` on names) so a `C`-collation database cannot place `BTM Layout` before `Banashankari` and make them disagree.
+Catalog queries: `getCafe` selects `tiers:station_tiers(*, stations(id, is_app_bookable))` and the mapper sets `stationCount = stations.length` and `bookableStationCount` to the pledged ones among them (RLS already hides inactive stations and non-live cafes). Do not use PostgREST aggregates (`stations(count)`); they are off by default on Supabase (`db-aggregates-enabled = false`), so the request errors. `listCafes` reads `cafe_cards`, whose `station_count` is computed in SQL. `cafe_cards` inner-joins `areas` and `cities`, so a live cafe in a non-live city is absent from cards, and `getCafe(slug)` returns `null` for it as well: the `areas` and `cities` policies hide the embeds a `Cafe` requires, so the query uses `areas!inner(…, cities!inner(…))` and the fixture applies the same live-city rule. Both implementations finish ordering client-side (`localeCompare('en')` on names) so a `C`-collation database cannot place `BTM Layout` before `Banashankari` and make them disagree.
 
 Booking queries: `listMine` = `from('my_booking_details').select('*').order('starts_at', { ascending: false }).order('created_at', { ascending: false })` (the fixture sorts the same two keys, so a re-held slot lists the newer hold first on both). `my_booking_details` is `booking_details` filtered to `auth.uid()` by the view itself, on top of the booker-only `bookings` policy, so a cafe member's "My bookings" never lists another player's booking at their cafe (ADR 0015). One mapper `toBooking(row)` builds `cafe: { id: cafe_id, slug: cafe_slug, name: cafe_name }`, `tier: { id: tier_id, name: tier_name, kind: tier_kind }`, `hourlyRatePaise` from `hourly_rate_paise` and `seats` from the `seats` jsonb, and is reused for the results of `create_booking`, `confirm_booking` and `cancel_booking`, which return `booking_details` rows (no second fetch after a hold, confirm or cancel). Never embed `cafes`, `station_tiers` or `stations` from `bookings`: those embeds are filtered by their own RLS policies (`status = 'live'`, `is_active and parent cafe is live`), so the first paused cafe or retired station would turn the refs into `null` and the Zod mapper would reject the row.
 
@@ -153,13 +162,13 @@ Auth: `AuthSession = { userId: Uuid; phone: string | null; expiresAt: IsoInstant
 
 Fixtures emulate RLS: only live cities, areas of live cities, live cafes in live cities and published promotions are visible (Pune and Hyderabad are in the dataset but hidden). The fixture booking repository sweeps lapsed holds before every operation, so a lapsed hold reads as `expired` in `listMine` at once, whereas on Supabase it reads `held` until the next cron tick or the next hold on that tier; the contract suite asserts only outcomes both share. Fixture ids are deterministic: bookings `00000000-0000-4000-8000-000000900001`, `…900002` per world; users `fixtureId(<last 12 digits of the phone>)`.
 
-The fixture repositories and the fixture auth gateway share a `FixtureWorld`, as the Supabase ones share a database: a booking the player makes shows in the cafe's unacknowledged count, and an accepted invite in "My cafes". Without one in the options they use `sharedFixtureWorld()`, one per process or browser tab, on the system clock; `now` alone changes the clock a repository reads, not the world. A test gives each person their own `session` over one world. The world's operations follow the SQL functions step by step and throw the same codes. The public catalog keeps reading `bengaluru.ts`, so the draft cafe exists only in the world. Each milestone of iteration 2 adds its own operations.
+The fixture repositories and the fixture auth gateway share a `FixtureWorld`, as the Supabase ones share a database: a booking the player makes shows in the cafe's unacknowledged count, and an accepted invite in "My cafes". Without one in the options they use `sharedFixtureWorld()`, one per process or browser tab, on the system clock; `now` alone changes the clock a repository reads, not the world. A test gives each person their own `session` over one world. The fixture repositories follow the SQL functions step by step over it and throw the same codes. The public catalog keeps reading `bengaluru.ts`, so the draft cafe exists only in the world, and an edit made there shows in `PartnerRepository.getCafe` and in what can be booked, never in `CatalogRepository`.
 
 `mapPartnerError`: `GG001`, `42501`, `PGRST301`–`303` → `auth_required`; `GG004` → `not_enough_seats`; `GG005` → `seat_conflict`; `GG007`, `PGRST116` → `not_found`; `GG008` → `invalid_state`; `GG010` → `forbidden`; `GG011` → `invalid_input`; `GG012` → `conflict`; `GG013` → `last_owner`; `GG014` → `not_ready`; anything else → `unknown`, keeping the `PostgrestError` as `cause`. A fetch that never got a response is a `DataError('transport')`, as for bookings.
 
 Storage keys: the player passes `gog-player-auth` and the partner app `gog-partner-auth`. supabase-js would otherwise derive the key from the API host, so moving the API to another domain would sign everyone out.
 
-The Supabase contract suites (`catalog/supabase-catalog.test.ts`, `booking/supabase-booking.test.ts`, `partner/supabase-partner.test.ts`) and `auth/supabase-auth.test.ts` run only when `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` point at a seeded stack and otherwise skip with the reason in the suite name; CI's `database` job runs them against `supabase start`. The numbers they sign in with default to the test numbers of `supabase/config.toml` (`GOG_TEST_SUPABASE_PHONE`, `…_OWNER_PHONE`, `…_STAFF_PHONE`, `…_STRANGER_PHONE`, `…_OPERATOR_PHONE`), with the code in `GOG_TEST_SUPABASE_OTP`; the operator's number must also be in `platform_operators`. The catalog suite runs twice there, signed out and signed in as the owner, who is a member of a draft cafe: both runs expect the same six cafes, which holds the public policies to ADR 0015. Against a stack the test files run one after another (`vitest.config.ts`), because they share one database and sign the same numbers in; `signInToStack` waits six seconds and asks once more when GoTrue refuses a second code within its five-second limit.
+The Supabase contract suites (`catalog/supabase-catalog.test.ts`, `booking/supabase-booking.test.ts`, `partner/supabase-partner.test.ts`) and `auth/supabase-auth.test.ts` run only when `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` point at a seeded stack and otherwise skip with the reason in the suite name; CI's `database` job runs them against `supabase start`. The numbers they sign in with default to the test numbers of `supabase/config.toml` (`GOG_TEST_SUPABASE_PHONE`, `…_OWNER_PHONE`, `…_STAFF_PHONE`, `…_STRANGER_PHONE`, `…_OPERATOR_PHONE`), with the code in `GOG_TEST_SUPABASE_OTP`; the operator's number must also be in `platform_operators`. The catalog suite runs twice there, signed out and signed in as the owner, who is a member of a draft cafe: both runs expect the same six cafes, which holds the public policies to ADR 0015. The partner suite edits only Level Up Lounge, which the public never sees, and puts back what it changed; the owner's acceptance of the terms is the one thing it cannot take back. Against a stack the test files run one after another (`vitest.config.ts`), because they share one database and sign the same numbers in; `signInToStack` waits six seconds and asks once more when GoTrue refuses a second code within its five-second limit.
 
 `exports` map: `"."`, `"./client"`, `"./catalog"`, `"./booking"`, `"./auth"`, `"./partner"`, `"./fixtures"`, `"./testing"`, `"./factory"`. The root barrel does not re-export `./partner`, because the player app imports the root. The web app is allowed `./client`, `./catalog`, `./factory` (only `createCatalogRepository`; the lint rule names the two other creators), `./fixtures` and `./testing`; never `.`, because the root barrel re-exports `./booking` and `./auth`. Banning the root removes the web app's only route to `DataError` (`errors.ts` is on the root barrel alone); nothing under `apps/web/src` uses it today, and if it ever does, add an `"./errors"` entry to the `exports` map rather than re-allowing `.`.
 
@@ -172,6 +181,7 @@ interface CatalogRepository {
   listCafes(filter: { citySlug: Slug; areaSlug?: Slug; kind?: StationKind }): Promise<CafeCard[]>;
   listCafeSlugs(citySlug: Slug): Promise<Slug[]>;
   getCafe(slug: Slug): Promise<Cafe | null>;
+  listGames(): Promise<Game[]>; // every game, by name; for the partner app's picker
   listPromotions(filter: {
     citySlug?: Slug;
     featuredOnly?: boolean;
@@ -193,6 +203,30 @@ interface PartnerRepository {
   acceptInvites(): Promise<{ cafeId: Uuid; role: CafeMemberRole }[]>; // the memberships it created
   listMyCafes(): Promise<PartnerCafeSummary[]>; // by name; every cafe for an operator
   getCafe(cafeId: Uuid): Promise<PartnerCafe>; // PartnerError not_found for a stranger or an unknown id
+}
+
+interface ListingRepository {
+  createCafe(input: NewCafeInput): Promise<Uuid>; // operator
+  setSlug(cafeId: Uuid, slug: Slug): Promise<void>; // operator, before the first publish
+  updateDetails(cafeId: Uuid, input: CafeDetailsInput): Promise<void>;
+  saveTier(cafeId: Uuid, input: TierInput): Promise<Uuid>;
+  deleteTier(tierId: Uuid): Promise<void>;
+  addStations(tierId: Uuid, labels: string[]): Promise<Uuid[]>;
+  updateStation(stationId: Uuid, input: StationInput): Promise<void>;
+  deleteStation(stationId: Uuid): Promise<void>;
+  setHours(cafeId: Uuid, hours: OpeningHours[]): Promise<void>;
+  setGames(cafeId: Uuid, gameIds: Uuid[]): Promise<void>;
+  acceptTerms(cafeId: Uuid, version: string): Promise<void>; // owner
+  setStatus(cafeId: Uuid, status: CafeStatus): Promise<void>; // draft to live: operator
+}
+
+interface MembershipRepository {
+  listMembers(cafeId: Uuid): Promise<CafeMember[]>;
+  listInvites(cafeId: Uuid): Promise<CafeInvite[]>; // pending ones
+  invite(input: InviteInput): Promise<Uuid>;
+  revokeInvite(inviteId: Uuid): Promise<void>;
+  removeMember(cafeId: Uuid, userId: Uuid): Promise<void>;
+  setMemberRole(cafeId: Uuid, userId: Uuid, role: CafeMemberRole): Promise<void>;
 }
 ```
 

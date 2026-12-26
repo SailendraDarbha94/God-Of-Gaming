@@ -38,6 +38,8 @@ export interface BookingDraft {
   tierId: Uuid;
   durationMinutes: Minutes;
   seatCount: number;
+  /** The notice the cafe asks for (`effectiveLeadMinutes`). */
+  minLeadMinutes: Minutes;
 }
 
 const PICKER_DAYS = 14;
@@ -72,11 +74,12 @@ function issuesFor(
   startsAt: IsoInstant,
   now: IsoInstant,
 ): ValidationIssueCode[] {
-  const result = validateBookingRequest(requestFor(draft, startsAt), now);
+  const { minLeadMinutes } = draft;
+  const result = validateBookingRequest(requestFor(draft, startsAt), now, { minLeadMinutes });
   return result.ok ? [] : result.error.map((issue) => issue.code);
 }
 
-/** A start whose lead time has passed is gone, not greyed out: a disabled cell reads as "fully booked". */
+/** A start inside the cafe's notice is gone, not greyed out: a disabled cell reads as "fully booked". */
 function hasPassed(draft: BookingDraft, startsAt: IsoInstant, now: IsoInstant): boolean {
   return issuesFor(draft, startsAt, now).includes('start_too_soon');
 }

@@ -3,6 +3,7 @@ import {
   Cafe,
   CafeCard,
   City,
+  Game,
   Promotion,
   StationKind,
   type IsoInstant,
@@ -74,6 +75,10 @@ export class FixtureCatalogRepository implements CatalogRepository {
       const cafe = this.visibleCafes().find((candidate) => candidate.slug === slug);
       return cafe === undefined ? null : Cafe.parse(cafe);
     });
+  }
+
+  listGames(): Promise<Game[]> {
+    return settle(() => [...this.data.games].sort(byName).map((game) => Game.parse(game)));
   }
 
   /** Published, not ended at `at`; featured first, then by start (the `/events` order). */

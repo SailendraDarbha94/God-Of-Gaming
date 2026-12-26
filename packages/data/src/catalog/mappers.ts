@@ -1,4 +1,4 @@
-import { Area, Cafe, CafeCard, CafeStatus, City, Promotion, StationKind } from '@gog/domain';
+import { Area, Cafe, CafeCard, CafeStatus, City, Game, Promotion, StationKind } from '@gog/domain';
 import { z } from 'zod';
 import { byName } from '../by-name';
 import { InstantColumn, TimeColumn } from '../columns';
@@ -59,7 +59,7 @@ const CafeHoursRow = z.object({
   is_overnight: z.boolean(),
 });
 
-/** `station_tiers(*, stations(id))`: the active stations RLS lets through, counted by the mapper. */
+/** `station_tiers(*, stations(…))`: the active stations RLS lets through, counted by the mapper. */
 const StationTierRow = z.object({
   id: z.string(),
   cafe_id: z.string(),
@@ -69,7 +69,7 @@ const StationTierRow = z.object({
   hourly_rate_paise: z.number(),
   specs: z.record(z.string(), z.string()),
   sort_order: z.number(),
-  stations: z.array(z.object({ id: z.string() })),
+  stations: z.array(z.object({ id: z.string(), is_app_bookable: z.boolean() })),
 });
 
 const GameRow = z.object({
@@ -79,7 +79,7 @@ const GameRow = z.object({
   kinds: z.array(StationKind),
 });
 
-/** `cafes` with area, city, images, hours, tiers (with station ids) and games embedded. */
+/** `cafes` with area, city, images, hours, tiers (with their stations) and games embedded. */
 const CafeRow = z.object({
   id: z.string(),
   slug: z.string(),
@@ -92,6 +92,9 @@ const CafeRow = z.object({
   amenities: z.array(z.string()),
   whatsapp: z.string().nullable(),
   maps_url: z.string().nullable(),
+  app_bookings_enabled: z.boolean(),
+  app_notice_minutes: z.number(),
+  no_show_grace_minutes: z.number(),
   area: z.object({
     slug: z.string(),
     name: z.string(),
@@ -173,6 +176,7 @@ export function toCafe(row: unknown): Cafe {
       description: tier.description,
       hourlyRatePaise: tier.hourly_rate_paise,
       stationCount: tier.stations.length,
+      bookableStationCount: tier.stations.filter((station) => station.is_app_bookable).length,
       specs: tier.specs,
       sortOrder: tier.sort_order,
     }));
@@ -196,6 +200,9 @@ export function toCafe(row: unknown): Cafe {
       amenities: r.amenities,
       whatsapp: r.whatsapp,
       mapsUrl: r.maps_url,
+      appBookingsEnabled: r.app_bookings_enabled,
+      appNoticeMinutes: r.app_notice_minutes,
+      noShowGraceMinutes: r.no_show_grace_minutes,
       images: [...r.images].sort(ascending((image) => image.sort_order)).map((image) => ({
         id: image.id,
         url: image.url,
@@ -213,6 +220,10 @@ export function toCafe(row: unknown): Cafe {
     },
     'Cafe',
   );
+}
+
+export function toGame(row: unknown): Game {
+  return parseOrThrow(Game, parseOrThrow(GameRow, row, 'games row'), 'Game');
 }
 
 export function toPromotion(row: unknown): Promotion {

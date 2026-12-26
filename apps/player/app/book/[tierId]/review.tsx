@@ -1,6 +1,7 @@
 import {
   BOOKING_RULES,
   addMinutes,
+  effectiveLeadMinutes,
   quote,
   validateBookingRequest,
   type BookingRequest,
@@ -17,7 +18,7 @@ import { Screen } from '../../../src/components/Screen';
 import { Skeleton } from '../../../src/components/Skeleton';
 import { Text } from '../../../src/components/Text';
 import { BookingSummary } from '../../../src/features/booking/BookingSummary';
-import { BOOKING_ERROR_COPY, bookingErrorMessage } from '../../../src/features/booking/copy';
+import { bookingErrorMessage, startRuleMessage } from '../../../src/features/booking/copy';
 import { ReviewParams } from '../../../src/features/booking/params';
 import { useCreateHold } from '../../../src/features/booking/queries';
 import { useCafe } from '../../../src/features/catalog/queries';
@@ -88,6 +89,7 @@ export default function ReviewScreen() {
   const { data } = cafe;
   const { startsAt, duration, seats } = params.value;
   const endsAt = addMinutes(startsAt, duration);
+  const minLeadMinutes = effectiveLeadMinutes(data);
   const price = quote({
     hourlyRatePaise: tier.hourlyRatePaise,
     durationMinutes: duration,
@@ -103,10 +105,10 @@ export default function ReviewScreen() {
 
   const holdSeats = async () => {
     setNotice(null);
-    // The rules ran on step 1 too, but time has passed since: the lead time may have lapsed.
-    const validation = validateBookingRequest(request, nowIso());
+    // The rules ran on step 1 too, but time has passed since: the start may be inside the cafe's notice.
+    const validation = validateBookingRequest(request, nowIso(), { minLeadMinutes });
     if (!validation.ok) {
-      setNotice(BOOKING_ERROR_COPY.invalid_request);
+      setNotice(startRuleMessage(minLeadMinutes));
       return;
     }
     const session = await requireSession();
@@ -125,7 +127,7 @@ export default function ReviewScreen() {
             : { id: held.id, quoted: price.totalPaise },
       });
     } catch (error) {
-      setNotice(bookingErrorMessage(error));
+      setNotice(bookingErrorMessage(error, minLeadMinutes));
     }
   };
 

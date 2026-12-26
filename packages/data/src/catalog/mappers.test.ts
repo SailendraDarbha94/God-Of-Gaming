@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DataError } from '../errors';
-import { toArea, toCafe, toCafeCard, toCity, toPromotion } from './mappers';
+import { toArea, toCafe, toCafeCard, toCity, toGame, toPromotion } from './mappers';
 
 /**
  * Recorded PostgREST row shapes (snake_case, `+00:00` instants, `HH:MM:SS` times, embedded
@@ -55,6 +55,9 @@ const CAFE_ROW = {
   amenities: ['ac', 'food', 'late-night'],
   whatsapp: '+919999900101',
   maps_url: 'https://maps.google.com/?q=12.9352,77.6245',
+  app_bookings_enabled: true,
+  app_notice_minutes: 30,
+  no_show_grace_minutes: 15,
   area: {
     slug: 'koramangala',
     name: 'Koramangala',
@@ -92,8 +95,8 @@ const CAFE_ROW = {
       created_at: '2026-11-04T06:30:00+00:00',
       updated_at: '2026-11-04T06:30:00+00:00',
       stations: [
-        { id: '00000000-0000-4000-8000-000000031301' },
-        { id: '00000000-0000-4000-8000-000000031302' },
+        { id: '00000000-0000-4000-8000-000000031301', is_app_bookable: true },
+        { id: '00000000-0000-4000-8000-000000031302', is_app_bookable: false },
       ],
     },
     {
@@ -108,9 +111,9 @@ const CAFE_ROW = {
       created_at: '2026-11-04T06:30:00+00:00',
       updated_at: '2026-11-04T06:30:00+00:00',
       stations: [
-        { id: '00000000-0000-4000-8000-000000031101' },
-        { id: '00000000-0000-4000-8000-000000031102' },
-        { id: '00000000-0000-4000-8000-000000031103' },
+        { id: '00000000-0000-4000-8000-000000031101', is_app_bookable: true },
+        { id: '00000000-0000-4000-8000-000000031102', is_app_bookable: true },
+        { id: '00000000-0000-4000-8000-000000031103', is_app_bookable: true },
       ],
     },
   ],
@@ -233,6 +236,9 @@ describe('toCafe', () => {
       amenities: ['ac', 'food', 'late-night'],
       whatsapp: '+919999900101',
       mapsUrl: 'https://maps.google.com/?q=12.9352,77.6245',
+      appBookingsEnabled: true,
+      appNoticeMinutes: 30,
+      noShowGraceMinutes: 15,
     });
     expect(cafe.images.map((image) => image.sortOrder)).toEqual([0, 2]);
     expect(cafe.images[0]).toEqual({
@@ -245,9 +251,16 @@ describe('toCafe', () => {
       { weekday: 0, opensAt: '10:00', closesAt: '23:00', isOvernight: false },
       { weekday: 5, opensAt: '10:00', closesAt: '02:00', isOvernight: true },
     ]);
-    expect(cafe.tiers.map((tier) => [tier.name, tier.stationCount, tier.sortOrder])).toEqual([
-      ['Standard PC', 3, 0],
-      ['PS5 Lounge', 2, 2],
+    expect(
+      cafe.tiers.map((tier) => [
+        tier.name,
+        tier.stationCount,
+        tier.bookableStationCount,
+        tier.sortOrder,
+      ]),
+    ).toEqual([
+      ['Standard PC', 3, 3, 0],
+      ['PS5 Lounge', 2, 1, 2],
     ]);
     expect(cafe.tiers[0]).toEqual({
       id: '00000000-0000-4000-8000-000000000311',
@@ -257,6 +270,7 @@ describe('toCafe', () => {
       description: null,
       hourlyRatePaise: 8000,
       stationCount: 3,
+      bookableStationCount: 3,
       specs: { gpu: 'RTX 4060', refresh_rate: '165 Hz' },
       sortOrder: 0,
     });
@@ -270,6 +284,14 @@ describe('toCafe', () => {
 
   it('rejects a cafe whose area embed is missing', () => {
     expect(() => toCafe({ ...CAFE_ROW, area: null })).toThrow(DataError);
+  });
+});
+
+describe('toGame', () => {
+  it('maps a row of the public games table', () => {
+    const game = { id: '00000000-0000-4000-8000-000000000201', slug: 'valorant', name: 'Valorant' };
+    expect(toGame({ ...game, kinds: ['pc'] })).toEqual({ ...game, kinds: ['pc'] });
+    expect(() => toGame({ ...game, kinds: ['toaster'] })).toThrow(DataError);
   });
 });
 

@@ -1,20 +1,43 @@
-import type { CafeStatus, PartnerCafe, PartnerRole } from '@gog/domain';
-import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  addDays,
+  instantToIst,
+  istToInstant,
+  PARTNER_TERMS_VERSION,
+  type CafeDetailsInput,
+  type CafeStatus,
+  type IsoInstant,
+  type OpeningHours,
+  type PartnerCafe,
+  type PartnerErrorCode,
+  type PartnerRole,
+  type Uuid,
+} from '@gog/domain';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { BookingRepository } from '../booking/repository';
 import { bengaluru, fixtureId } from '../fixtures/bengaluru';
 import type { PartnerRepositories } from '../partner/repositories';
 
 /** One of the test numbers of spec 08, signed in with its own repositories over the shared backend. */
 export interface PartnerPersona {
   partner: PartnerRepositories;
+  booking: BookingRepository;
+  /** E.164, as an owner types it into an invite. */
+  phone: string;
 }
 
 export interface PartnerContractHarness {
   operator: PartnerPersona;
   owner: PartnerPersona;
   staff: PartnerPersona;
-  /** Signed in with no role anywhere. */
+  /** Signed in with no role anywhere, except while one case makes them staff of Level Up Lounge. */
   stranger: PartnerPersona;
+  /** The clock the repositories read. */
+  now(): IsoInstant;
+  /** False on a real stack: a published cafe never returns to draft, so later runs would differ. */
+  canPublish: boolean;
 }
+
+type PersonaName = 'operator' | 'owner' | 'staff' | 'stranger';
 
 export type PartnerHarnessFactory = () => PartnerContractHarness | Promise<PartnerContractHarness>;
 
@@ -24,6 +47,10 @@ const HARNESS_TIMEOUT_MS = 30_000;
 const PIXEL_DEN_ID = fixtureId(301);
 const LEVEL_UP_ID = fixtureId(307);
 const UNKNOWN_ID = fixtureId(999);
+const STANDARD_PC_ID = fixtureId(371);
+
+/** A test number nobody signs in with (spec 08). */
+const INVITED_PHONE = '+919999800021';
 
 /** The seven sample cafes by name; Level Up Lounge is the draft only its own people see. */
 const EVERY_CAFE: [name: string, status: CafeStatus][] = [
@@ -36,7 +63,10 @@ const EVERY_CAFE: [name: string, status: CafeStatus][] = [
   ['Side Quest', 'live'],
 ];
 
-/** Level Up Lounge as its owner reads it (spec 08 §A draft cafe), its terms not accepted yet. */
+/**
+ * Level Up Lounge as its owner reads it (spec 08 §A draft cafe). A stack that has run this suite before
+ * also has the owner's acceptance of the terms, the one thing no case can take back.
+ */
 const LEVEL_UP: PartnerCafe = {
   id: LEVEL_UP_ID,
   slug: 'level-up-btm',
@@ -108,6 +138,26 @@ const LEVEL_UP: PartnerCafe = {
   terms: null,
 };
 
+/** What the details form sends to leave Level Up Lounge as it is. */
+const LEVEL_UP_DETAILS: CafeDetailsInput = {
+  name: LEVEL_UP.name,
+  areaId: LEVEL_UP.area.id,
+  addressLine: LEVEL_UP.addressLine,
+  lat: LEVEL_UP.lat,
+  lng: LEVEL_UP.lng,
+  description: LEVEL_UP.description,
+  amenities: LEVEL_UP.amenities,
+  whatsapp: LEVEL_UP.whatsapp,
+  mapsUrl: LEVEL_UP.mapsUrl,
+};
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) {
+    throw new Error('Missing a value the case depends on');
+  }
+  return value;
+}
+
 function station(
   tierNo: number,
   stationNo: number,
@@ -127,7 +177,8 @@ function station(
  * The behaviour both `PartnerRepositories` implementations share (ADR 0012), stated against the sample
  * data and test numbers of spec 08. On a Supabase stack it also proves that GoTrue's tokens carry the
  * sign-in method in the shape `is_otp_session` reads: if they did not, no persona would see a cafe. The
- * stack must be seeded and its operator number inserted (README).
+ * stack must be seeded and its operator number inserted (README). Every case that writes works on Level
+ * Up Lounge, which the public never sees, and puts back what it changed.
  */
 export function describePartnerRepositories(name: string, factory: PartnerHarnessFactory): void {
   describe(name, () => {
@@ -141,8 +192,21 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
       }
     }, HARNESS_TIMEOUT_MS);
 
+    afterAll(async () => {
+      // Leave a shared stack as it was found, also after a case that failed half way.
+      const { membership } = personas.operator.partner;
+      for (const invite of await membership.listInvites(LEVEL_UP_ID)) {
+        await membership.revokeInvite(invite.id);
+      }
+      for (const member of await membership.listMembers(LEVEL_UP_ID)) {
+        if (member.phoneLast4 === personas.stranger.phone.slice(-4)) {
+          await membership.removeMember(LEVEL_UP_ID, member.userId);
+        }
+      }
+    });
+
     async function myCafes(
-      persona: keyof PartnerContractHarness,
+      persona: PersonaName,
     ): Promise<[name: string, status: CafeStatus, role: PartnerRole][]> {
       const cafes = await personas[persona].partner.partner.listMyCafes();
       return cafes.map((cafe) => [cafe.name, cafe.status, cafe.role]);
@@ -192,7 +256,8 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
 
     describe('getCafe', () => {
       it('returns the whole draft to its owner, unpledged and inactive stations included', async () => {
-        expect(await personas.owner.partner.partner.getCafe(LEVEL_UP_ID)).toEqual(LEVEL_UP);
+        const cafe = await personas.owner.partner.partner.getCafe(LEVEL_UP_ID);
+        expect({ ...cafe, terms: null }).toEqual(LEVEL_UP);
       });
 
       it('returns a live cafe to staff with its settings and every station', async () => {
@@ -275,6 +340,373 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
         ['stranger', false],
       ] as const)('answers for the %s: %s', async (persona, expected) => {
         expect(await personas[persona].partner.partner.isOperator()).toBe(expected);
+      });
+    });
+
+    describe('listing', () => {
+      const levelUp = async (persona: PersonaName = 'owner'): Promise<PartnerCafe> => {
+        const cafe = await personas[persona].partner.partner.getCafe(LEVEL_UP_ID);
+        return { ...cafe, terms: null };
+      };
+      const refused = (action: Promise<unknown>, code: PartnerErrorCode): Promise<void> =>
+        expect(action).rejects.toMatchObject({ name: 'PartnerError', code });
+
+      it('saves the details of a cafe, and clears the optional ones', async () => {
+        const { listing } = personas.owner.partner;
+        const changed: CafeDetailsInput = {
+          ...LEVEL_UP_DETAILS,
+          name: 'Level Up Arena',
+          areaId: fixtureId(101),
+          lat: 12.9352,
+          description: '',
+          amenities: ['parking', 'ac'],
+          whatsapp: INVITED_PHONE,
+          mapsUrl: null,
+        };
+        await listing.updateDetails(LEVEL_UP_ID, changed);
+        expect(await levelUp()).toEqual({
+          ...LEVEL_UP,
+          name: 'Level Up Arena',
+          area: { ...LEVEL_UP.area, id: fixtureId(101), slug: 'koramangala', name: 'Koramangala' },
+          lat: 12.9352,
+          description: '',
+          amenities: ['parking', 'ac'],
+          whatsapp: INVITED_PHONE,
+          mapsUrl: null,
+        });
+        await listing.updateDetails(LEVEL_UP_ID, LEVEL_UP_DETAILS);
+        expect(await levelUp()).toEqual(LEVEL_UP);
+      });
+
+      it('stores text without the spaces around it', async () => {
+        const { listing } = personas.owner.partner;
+        await listing.updateDetails(LEVEL_UP_ID, {
+          ...LEVEL_UP_DETAILS,
+          name: ` ${LEVEL_UP_DETAILS.name} `,
+          description: ` ${LEVEL_UP_DETAILS.description} `,
+        });
+        expect(await levelUp()).toEqual(LEVEL_UP);
+      });
+
+      it('creates, changes and deletes a tier with its stations', async () => {
+        const { listing } = personas.owner.partner;
+        const tierId = await listing.saveTier(LEVEL_UP_ID, {
+          id: null,
+          kind: 'vr',
+          name: 'VR Bay',
+          description: 'Roomscale.',
+          hourlyRatePaise: 25000,
+          specs: { headset: 'Quest 3' },
+          sortOrder: 2,
+        });
+        const [first, second] = await listing.addStations(tierId, ['VR-02', 'VR-01']);
+        const tierOf = async () => (await levelUp()).tiers.find((tier) => tier.id === tierId);
+        const added = { tierId, isActive: true, isAppBookable: false };
+        expect(await tierOf()).toEqual({
+          id: tierId,
+          kind: 'vr',
+          name: 'VR Bay',
+          description: 'Roomscale.',
+          hourlyRatePaise: 25000,
+          specs: { headset: 'Quest 3' },
+          sortOrder: 2,
+          stations: [
+            { ...added, id: second, label: 'VR-01' },
+            { ...added, id: first, label: 'VR-02' },
+          ],
+        });
+
+        const renamed = {
+          id: tierId,
+          kind: 'vr' as const,
+          name: 'VR Room',
+          description: null,
+          hourlyRatePaise: 26000,
+          specs: {},
+          sortOrder: 3,
+        };
+        expect(await listing.saveTier(LEVEL_UP_ID, renamed)).toBe(tierId);
+        await listing.saveTier(LEVEL_UP_ID, { ...renamed, hourlyRatePaise: 27000 });
+        await listing.updateStation(must(first), { label: 'VR-A', isAppBookable: true });
+        await listing.deleteStation(must(second));
+        expect(await tierOf()).toEqual({
+          ...renamed,
+          hourlyRatePaise: 27000,
+          stations: [{ ...added, id: first, label: 'VR-A', isAppBookable: true }],
+        });
+
+        await listing.deleteTier(tierId);
+        expect(await levelUp()).toEqual(LEVEL_UP);
+      });
+
+      it('refuses a second tier or station with the same name', async () => {
+        const { listing } = personas.owner.partner;
+        await refused(
+          listing.saveTier(LEVEL_UP_ID, {
+            id: null,
+            kind: 'pc',
+            name: 'Standard PC',
+            description: null,
+            hourlyRatePaise: 7000,
+            specs: {},
+            sortOrder: 5,
+          }),
+          'conflict',
+        );
+        await refused(listing.addStations(STANDARD_PC_ID, ['STD-07', 'STD-01']), 'conflict');
+        await refused(
+          listing.updateStation(fixtureId(37102), { label: 'STD-01', isAppBookable: true }),
+          'conflict',
+        );
+        expect(await levelUp()).toEqual(LEVEL_UP);
+      });
+
+      it('replaces the week and the games', async () => {
+        const { listing } = personas.owner.partner;
+        const friday: OpeningHours = {
+          weekday: 5,
+          opensAt: '10:30',
+          closesAt: '02:00',
+          isOvernight: true,
+        };
+        await listing.setHours(LEVEL_UP_ID, [friday]);
+        await listing.setGames(LEVEL_UP_ID, [fixtureId(216), fixtureId(201), fixtureId(216)]);
+        expect(await levelUp()).toEqual({
+          ...LEVEL_UP,
+          hours: [friday],
+          gameIds: [fixtureId(201), fixtureId(216)],
+        });
+        await listing.setHours(LEVEL_UP_ID, LEVEL_UP.hours);
+        await listing.setGames(LEVEL_UP_ID, LEVEL_UP.gameIds);
+        expect(await levelUp()).toEqual(LEVEL_UP);
+      });
+
+      it('refuses input that breaks a rule, and changes nothing', async () => {
+        const { listing } = personas.owner.partner;
+        const [sunday] = LEVEL_UP.hours;
+        for (const action of [
+          () => listing.updateDetails(LEVEL_UP_ID, { ...LEVEL_UP_DETAILS, name: 'L' }),
+          () => listing.updateDetails(LEVEL_UP_ID, { ...LEVEL_UP_DETAILS, areaId: UNKNOWN_ID }),
+          () => listing.addStations(STANDARD_PC_ID, ['STD#7']),
+          () => listing.setHours(LEVEL_UP_ID, [{ ...must(sunday), opensAt: '10:15' }]),
+          () => listing.setGames(LEVEL_UP_ID, [UNKNOWN_ID]),
+          () => listing.acceptTerms(LEVEL_UP_ID, 'latest'),
+        ]) {
+          await refused(action(), 'invalid_input');
+        }
+        expect(await levelUp()).toEqual(LEVEL_UP);
+      });
+
+      it('refuses staff, and gives a stranger not_found', async () => {
+        const calls = (persona: PersonaName, cafeId: Uuid) => {
+          const { listing } = personas[persona].partner;
+          return [
+            () => listing.updateDetails(cafeId, LEVEL_UP_DETAILS),
+            () => listing.setHours(cafeId, LEVEL_UP.hours),
+            () => listing.setGames(cafeId, LEVEL_UP.gameIds),
+            () => listing.acceptTerms(cafeId, PARTNER_TERMS_VERSION),
+            () => listing.setStatus(cafeId, 'paused'),
+          ];
+        };
+        for (const call of calls('staff', PIXEL_DEN_ID)) {
+          await refused(call(), 'forbidden');
+        }
+        for (const call of calls('stranger', PIXEL_DEN_ID)) {
+          await refused(call(), 'not_found');
+        }
+        await refused(
+          personas.staff.partner.listing.saveTier(PIXEL_DEN_ID, {
+            id: fixtureId(311),
+            kind: 'pc',
+            name: 'Standard PC',
+            description: null,
+            hourlyRatePaise: 1000,
+            specs: {},
+            sortOrder: 0,
+          }),
+          'forbidden',
+        );
+        await refused(
+          personas.stranger.partner.listing.deleteStation(fixtureId(31101)),
+          'not_found',
+        );
+      });
+
+      it('leaves creating a cafe and its slug to an operator', async () => {
+        const { owner, operator } = personas;
+        const draft = {
+          slug: LEVEL_UP.slug,
+          name: 'Second Level',
+          areaId: fixtureId(110),
+          addressLine: '16th Main, BTM Layout',
+          lat: 12.9166,
+          lng: 77.6101,
+        };
+        await refused(owner.partner.listing.createCafe(draft), 'forbidden');
+        await refused(operator.partner.listing.createCafe(draft), 'conflict');
+        await refused(owner.partner.listing.setSlug(LEVEL_UP_ID, 'level-up'), 'forbidden');
+        await refused(operator.partner.listing.setSlug(PIXEL_DEN_ID, 'pixel-den'), 'invalid_state');
+        await operator.partner.listing.setSlug(LEVEL_UP_ID, 'level-up');
+        expect(await levelUp()).toEqual({ ...LEVEL_UP, slug: 'level-up' });
+        await operator.partner.listing.setSlug(LEVEL_UP_ID, LEVEL_UP.slug);
+        expect(await levelUp()).toEqual(LEVEL_UP);
+      });
+    });
+
+    describe('membership', () => {
+      it('lists the people of a cafe to its owner, the owner themselves marked', async () => {
+        const { owner } = personas;
+        const members = await owner.partner.membership.listMembers(PIXEL_DEN_ID);
+        expect(members.map(({ role, phoneLast4, isSelf }) => [role, phoneLast4, isSelf])).toEqual([
+          ['owner', owner.phone.slice(-4), true],
+          ['staff', personas.staff.phone.slice(-4), false],
+        ]);
+      });
+
+      it.each([
+        ['staff', 'forbidden'],
+        ['stranger', 'not_found'],
+      ] as const)('does not list them to %s', async (persona, code) => {
+        const { membership } = personas[persona].partner;
+        await expect(membership.listMembers(PIXEL_DEN_ID)).rejects.toMatchObject({ code });
+        await expect(membership.listInvites(PIXEL_DEN_ID)).rejects.toMatchObject({ code });
+      });
+
+      it('invites a number once, shows it, and revokes it', async () => {
+        const { membership } = personas.owner.partner;
+        const invite = { cafeId: LEVEL_UP_ID, phone: INVITED_PHONE, role: 'staff' } as const;
+        const inviteId = await membership.invite(invite);
+        const [pending] = await membership.listInvites(LEVEL_UP_ID);
+        expect(pending).toMatchObject({ id: inviteId, phone: '919999800021', role: 'staff' });
+        const life = Date.parse(must(pending).expiresAt) - Date.parse(must(pending).invitedAt);
+        expect(life / (24 * 60 * 60 * 1000)).toBe(14);
+
+        await expect(membership.invite(invite)).rejects.toMatchObject({ code: 'conflict' });
+        await expect(
+          membership.invite({ ...invite, phone: personas.owner.phone }),
+        ).rejects.toMatchObject({ code: 'conflict' });
+        await expect(membership.invite({ ...invite, phone: '9999800021' })).rejects.toMatchObject({
+          code: 'invalid_input',
+        });
+
+        await membership.revokeInvite(inviteId);
+        expect(await membership.listInvites(LEVEL_UP_ID)).toEqual([]);
+        await expect(membership.revokeInvite(inviteId)).rejects.toMatchObject({
+          code: 'invalid_state',
+        });
+      });
+
+      it('lets someone already signed in join, change role and be removed', async () => {
+        const { owner, operator, stranger } = personas;
+        const team = owner.partner.membership;
+        await team.invite({ cafeId: LEVEL_UP_ID, phone: stranger.phone, role: 'staff' });
+        expect(await myCafes('stranger')).toEqual([]);
+        expect(await stranger.partner.partner.acceptInvites()).toEqual([
+          { cafeId: LEVEL_UP_ID, role: 'staff' },
+        ]);
+        expect(await myCafes('stranger')).toEqual([['Level Up Lounge', 'draft', 'staff']]);
+
+        const joined = must(
+          (await team.listMembers(LEVEL_UP_ID)).find(
+            (member) => member.phoneLast4 === stranger.phone.slice(-4),
+          ),
+        );
+        expect(joined).toMatchObject({ role: 'staff', isSelf: false });
+
+        await team.setMemberRole(LEVEL_UP_ID, joined.userId, 'owner');
+        expect(await myCafes('stranger')).toEqual([['Level Up Lounge', 'draft', 'owner']]);
+        await expect(team.setMemberRole(LEVEL_UP_ID, joined.userId, 'staff')).rejects.toMatchObject(
+          { code: 'forbidden' },
+        );
+        await expect(team.removeMember(LEVEL_UP_ID, joined.userId)).rejects.toMatchObject({
+          code: 'forbidden',
+        });
+        await operator.partner.membership.setMemberRole(LEVEL_UP_ID, joined.userId, 'staff');
+
+        await team.removeMember(LEVEL_UP_ID, joined.userId);
+        expect(await myCafes('stranger')).toEqual([]);
+        await expect(team.removeMember(LEVEL_UP_ID, joined.userId)).rejects.toMatchObject({
+          code: 'not_found',
+        });
+      });
+
+      it('keeps the last owner, whoever asks', async () => {
+        const { owner, operator } = personas;
+        const members = await owner.partner.membership.listMembers(LEVEL_UP_ID);
+        const { userId } = must(members.find((member) => member.isSelf));
+        for (const { membership } of [owner.partner, operator.partner]) {
+          await expect(membership.removeMember(LEVEL_UP_ID, userId)).rejects.toMatchObject({
+            code: 'last_owner',
+          });
+          await expect(
+            membership.setMemberRole(LEVEL_UP_ID, userId, 'staff'),
+          ).rejects.toMatchObject({ code: 'last_owner' });
+        }
+      });
+    });
+
+    describe('publishing', () => {
+      /** Eight days ahead at 13:00 IST, when Level Up Lounge is open every day. */
+      const holdAtLevelUp = () => {
+        const day = addDays(instantToIst(personas.now()).day, 8);
+        return personas.stranger.booking.createHold({
+          cafeId: LEVEL_UP_ID,
+          tierId: STANDARD_PC_ID,
+          startsAt: istToInstant(day, 13 * 60),
+          durationMinutes: 60,
+          seatCount: 1,
+        });
+      };
+
+      it('takes no booking at a cafe nobody has listed', async () => {
+        await expect(holdAtLevelUp()).rejects.toMatchObject({
+          name: 'BookingError',
+          code: 'cafe_not_bookable',
+        });
+      });
+
+      it('leaves publishing a draft to an operator', async () => {
+        const { listing } = personas.owner.partner;
+        await expect(listing.setStatus(LEVEL_UP_ID, 'live')).rejects.toMatchObject({
+          code: 'forbidden',
+        });
+        await expect(listing.setStatus(LEVEL_UP_ID, 'paused')).rejects.toMatchObject({
+          code: 'invalid_state',
+        });
+      });
+
+      it("needs the owner's acceptance of the terms, then lists the cafe without bookings", async () => {
+        const { owner, operator } = personas;
+        if (personas.canPublish) {
+          await expect(
+            operator.partner.listing.setStatus(LEVEL_UP_ID, 'live'),
+          ).rejects.toMatchObject({
+            code: 'not_ready',
+            message: 'not ready to be listed: owner_terms',
+          });
+        }
+        await expect(
+          operator.partner.listing.acceptTerms(LEVEL_UP_ID, PARTNER_TERMS_VERSION),
+        ).rejects.toMatchObject({ code: 'forbidden' });
+        await owner.partner.listing.acceptTerms(LEVEL_UP_ID, PARTNER_TERMS_VERSION);
+        const { terms } = await owner.partner.partner.getCafe(LEVEL_UP_ID);
+        expect(terms?.version).toBe(PARTNER_TERMS_VERSION);
+
+        if (!personas.canPublish) {
+          return;
+        }
+        await operator.partner.listing.setStatus(LEVEL_UP_ID, 'live');
+        const listed = await owner.partner.partner.getCafe(LEVEL_UP_ID);
+        expect(listed).toMatchObject({ status: 'live', appBookingsEnabled: false });
+        expect(listed.firstPublishedAt).not.toBeNull();
+        await expect(holdAtLevelUp()).rejects.toMatchObject({
+          code: 'cafe_not_bookable',
+          message: 'cafe is not taking app bookings',
+        });
+
+        await owner.partner.listing.setStatus(LEVEL_UP_ID, 'paused');
+        await owner.partner.listing.setStatus(LEVEL_UP_ID, 'live');
+        expect(await owner.partner.partner.getCafe(LEVEL_UP_ID)).toEqual(listed);
       });
     });
   });

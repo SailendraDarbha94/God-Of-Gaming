@@ -45,6 +45,11 @@ export function formatPhoneDigits(digits: string): string {
   return indian === null ? `+${digits}` : `${INDIA_DIAL_CODE} ${indian[1]} ${indian[2]}`;
 }
 
+/** A chat with an E.164 number, in WhatsApp or on its website. */
+export function whatsappUrl(e164: string): string {
+  return `https://wa.me/${phoneDigits(e164)}`;
+}
+
 /**
  * Whether free text holds something that reads as a phone number: seven or more digits in a row once
  * spaces, dots, brackets, plus signs and hyphens are gone. Mirrors SQL `has_phone_number`, which refuses

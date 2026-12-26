@@ -9,14 +9,13 @@ import { spacing } from '../../lib/theme';
 
 export interface TierRowProps {
   tier: StationTier;
-  /** The cafe takes bookings at all; a tier with no stations stays unbookable regardless. */
+  /** The app sells seats of this tier (`isTierBookable`). */
   bookable: boolean;
   onBook: () => void;
 }
 
 export function TierRow({ tier, bookable, onBook }: TierRowProps) {
   const specs = Object.values(tier.specs).join(' · ');
-  const canBook = bookable && tier.stationCount > 0;
 
   return (
     <Card>
@@ -38,9 +37,9 @@ export function TierRow({ tier, bookable, onBook }: TierRowProps) {
         </Text>
       )}
       <Button
-        label={canBook ? 'Book' : 'Not bookable'}
+        label={bookable ? 'Book' : 'Not bookable in the app'}
         onPress={onBook}
-        disabled={!canBook}
+        disabled={!bookable}
         variant="secondary"
         style={styles.button}
       />

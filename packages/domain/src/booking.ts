@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BOOKING_RULES, IST_OFFSET_MINUTES } from './constants';
-import { CafeRef } from './entities';
+import { CafeRef, type Cafe } from './entities';
 import { BookingSource, BookingStatus, StationKind } from './enums';
 import { err, ok, type Result } from './result';
 import { IsoInstant, LocalDate, Minutes, Paise, Uuid } from './scalars';
@@ -85,6 +85,16 @@ export interface ValidationIssue {
   message: string;
 }
 
+export interface BookingRequestOptions {
+  /** The shortest notice a start needs; the global five minutes unless a cafe asks for more. */
+  minLeadMinutes?: Minutes | undefined;
+}
+
+/** The notice a start at this cafe needs: its own, and never less than the global minimum (ADR 0016). */
+export function effectiveLeadMinutes(cafe: Pick<Cafe, 'appNoticeMinutes'>): Minutes {
+  return Math.max(BOOKING_RULES.minLeadMinutes, cafe.appNoticeMinutes);
+}
+
 /**
  * Parses an untrusted request and applies the booking rules. Shape errors come back alone (the
  * rules need a shape to run on); otherwise every failed rule is reported at once.
@@ -92,6 +102,7 @@ export interface ValidationIssue {
 export function validateBookingRequest(
   req: unknown,
   now: IsoInstant,
+  options: BookingRequestOptions = {},
 ): Result<BookingRequest, ValidationIssue[]> {
   const parsed = BookingRequest.safeParse(req);
   if (!parsed.success) {
@@ -105,8 +116,8 @@ export function validateBookingRequest(
   }
 
   const request = parsed.data;
-  const { minMinutes, maxMinutes, stepMinutes, minSeats, maxSeats, minLeadMinutes, maxLeadDays } =
-    BOOKING_RULES;
+  const { minMinutes, maxMinutes, stepMinutes, minSeats, maxSeats, maxLeadDays } = BOOKING_RULES;
+  const minLeadMinutes = options.minLeadMinutes ?? BOOKING_RULES.minLeadMinutes;
   const issues: ValidationIssue[] = [];
 
   if (request.durationMinutes < minMinutes || request.durationMinutes > maxMinutes) {

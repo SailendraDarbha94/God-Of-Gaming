@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { env } from '@/lib/env';
@@ -94,6 +95,14 @@ export function SignInScreen() {
           {copy.sampleHint}
         </p>
       ) : null}
+      <p className="mt-8 flex gap-6 text-sm">
+        <Link href="/terms" className="text-link">
+          {copy.terms}
+        </Link>
+        <Link href="/privacy" className="text-link">
+          {copy.privacy}
+        </Link>
+      </p>
     </div>
   );
 }

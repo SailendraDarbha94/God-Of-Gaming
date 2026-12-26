@@ -8,7 +8,27 @@ This is the partner app's living specification. Milestone M0 of iteration 2 crea
 
 **M0, 17 November 2026: the scaffold.** Built: the root layout (fonts, `noindex` metadata, the design tokens); the `(app)` group under the client-only shell (`ClientShell` loads `AppShell` with `next/dynamic` and `ssr: false`); `/`, which sends everyone to `/sign-in` until M1 has sessions; `/sign-in`, the phone step, which does nothing yet ("Sign-in isn't connected yet."); `robots.txt`, `not-found` and `error`; `src/lib/env.ts` with its tests; `next.config.ts` with the build-time gate and the security headers; `pnpm dev:partner` on port 3001 and the `partner` entry of `.claude/launch.json`. CI builds the app against fixtures, runs the two refusal builds, and proves every rule of the gate case by case (`check:gate`).
 
-**M1, 25 December 2026: sign in and see my cafes.** Built: sign-in by phone and code, with "Resend code" after 60 seconds; `src/lib/repositories.ts`, and the query, session and cafe providers; `/`, `/cafes` and `/cafes/[cafeId]`; the header with the cafe switcher, "Check for invitations" and the account menu. Everything else on this page is still to build.
+**M1, 25 December 2026: sign in and see my cafes.** Built: sign-in by phone and code, with "Resend code" after 60 seconds; `src/lib/repositories.ts`, and the query, session and cafe providers; `/`, `/cafes` and `/cafes/[cafeId]`; the header with the cafe switcher, "Check for invitations" and the account menu.
+
+**M2, 25 December 2026: list, staff and publish a cafe.** Built: `/ops/new-cafe`, with "New draft cafe" on `/cafes` for operators; `/cafes/[cafeId]/listing` (details, hours, games) and `/cafes/[cafeId]/stations` (tiers and stations), which staff can read; `/cafes/[cafeId]/team`, and leaving a cafe from the account menu; `/cafes/[cafeId]/preview`, with the publish checklist, the owner's acceptance, Publish, Hide and List again; `/terms` and `/privacy`, both drafts; the navigation bar to these pages; the end-to-end tests, in CI too. Everything else on this page is still to build.
+
+Decided while building M2, where this page was silent:
+
+- The overview stays at `/cafes/[cafeId]`, first in the navigation bar, until the board takes its place (M3).
+- A form says nothing until the first attempt to save. That attempt lists what is wrong at the top, with the focus there, and next to each field; from then on each message goes as its field is put right.
+- What someone is typing stays when the cafe is read again in the background, and the row with Save says "Not saved yet." until it is. A save is over only once the cafe has been read again, so a form never falls back to what was there before.
+- "Sold in the app" saves as it is ticked; a label and a tier open a small form in place, and the focus follows it in and back out.
+- Delete is always offered on a tier and a station, and asks once. Whether either was ever booked is not in `partner_cafe`, so the database refuses, and the screen says that it has been booked.
+- `coordinatesFromMapsUrl` prefers a link's pin (`!3d…!4d…`) to its `@lat,lng`, which is only the middle of the map on screen.
+- A game is listed under each kind of station it runs on, the cafe's own kinds first; ticking it in one place ticks it in all.
+- The hours offer every half hour, and a time that was off that grid to begin with stays on show until someone changes it.
+- Changing a member's role, removing or leaving, revoking an invitation, publishing and hiding ask once more in place. "Change role" says which role it gives: "Make owner" or "Make staff".
+- Nothing is sent to an invited number, so the form says to ask the person to sign in with it. The first invitation offers "Owner", the later ones "Staff".
+- An owner who accepted an earlier version of the terms is asked again, because counsel's text will get a new `PARTNER_TERMS_VERSION`. Publishing needs only that some version was accepted, as `set_cafe_status` does.
+- What is missing also shows on a listed cafe, because hiding it means passing the same check to list it again.
+- The sign-in page links to `/terms` and `/privacy`, which this page says are for everyone without saying from where.
+- A refused change reads the cafe again, because what was on screen may be what was wrong.
+- `set_cafe_slug` has no screen, because this page names none: the web address is set once, in "New draft cafe".
 
 Decided while building M1, where this page was silent:
 
@@ -29,7 +49,7 @@ Found while building M0:
 - `next start` over a fixtures build serves `/sign-in`, `/` and `/robots.txt` with status 200, every security header below and `X-Robots-Tag: noindex, nofollow`; the sign-in page has no horizontal scroll at 360 px or at 1366 by 768, and the browser reports no CSP violation in development (Next's HMR socket passes `connect-src 'self'`).
 - Added to this specification in M0: on fixtures the shell shows a one-line note, "Sample data: nothing here is real, and each browser tab has its own copy", because each tab holds its own fixture world; `components/ShellLoading` is what the server renders in place of the shell.
 - Three review rounds of the M0 tree (17 November 2026) led to these changes here. The gate refuses an unknown data source, URLs that `env.ts` would refuse, and a secret anywhere in the key's value; the shared rule in `@gog/data` changed with it, and a scratch comparison over 62 keys and 33 URLs found no case where the gate and `env.ts` disagree. `scripts/check-build-gate.sh` proves the gate case by case; with the `anon` test inverted, it failed. Form fields got a border with enough contrast. The lint boundary also refuses `import()`, including a non-literal specifier, in JavaScript files as well (`docs/spec/04-packages.md`).
-- Still missing from the scaffold, each with the work that needs it: `@playwright/test`, `playwright.config.ts` and the `e2e` script with the smoke test, whose flow needs the board (M3), and the `/terms` and `/privacy` pages.
+- Still missing from the scaffold: the smoke test, whose flow needs the board (M3).
 
 ## Rules every screen follows
 
@@ -80,7 +100,7 @@ The screen staff keep open all shift. It reads once per poll: `counter.listBooki
 
 ## Listing, stations, settings and team
 
-- **Details** (owner, operator): name, area (from `catalog.listAreas('bengaluru')`), address, latitude and longitude, description, amenities (the nine slugs of `AMENITY_LABELS` as checkboxes plus free tags), public WhatsApp number, map link (a Google Maps link only, the rule of `LISTING_RULES.mapsUrlPrefixes`). One Save sends the whole form (`updateDetails`). Coordinates come three ways: "Use my location", which reads the Geolocation API and shows the reading's accuracy with a map link to check it, for the founder standing at the cafe; a "Paste a Google Maps link or coordinates" field, which the app-local `coordinatesFromMapsUrl` fills from the `@lat,lng` and `q=lat,lng` forms and from a plain `12.9166, 77.6101` pair (what Google Maps copies for a dropped pin); and typing. The field's hint says that short share links (`maps.app.goo.gl/…`) hold no coordinates and cannot be read here, because `connect-src` lets the page fetch only its own origin and Supabase.
+- **Details** (owner, operator): name, area (from `catalog.listAreas('bengaluru')`), address, latitude and longitude, description, amenities (the nine slugs of `AMENITY_LABELS` as checkboxes plus free tags), public WhatsApp number, map link (a Google Maps link only, the rule of `LISTING_RULES.mapsUrlPrefixes`). One Save sends the whole form (`updateDetails`). Coordinates come three ways: "Use my location", which reads the Geolocation API and shows the reading's accuracy with a map link to check it, for the founder standing at the cafe; a "Paste a Google Maps link or coordinates" field, which the app-local `coordinatesFromMapsUrl` fills from the pin (`!3d…!4d…`), `@lat,lng` and `q=lat,lng` forms and from a plain `12.9166, 77.6101` pair (what Google Maps copies for a dropped pin); and typing. The field's hint says that short share links (`maps.app.goo.gl/…`) hold no coordinates and cannot be read here, because `connect-src` lets the page fetch only its own origin and Supabase.
 - **Hours**: seven rows, Sunday to Saturday, each closed or with opening and closing times in 30-minute steps; "overnight" is set automatically when closing is at or before opening, and shown as "(next day)"; "Copy to all days". Save sends the week (`setHours`).
 - **Games**: a checklist from `catalog.listGames()`, grouped by station kind, with a filter box.
 - **Stations** (owner, operator; staff see the page with only the out-of-service switch): a card per tier with kind, name, the hourly rate in rupees (converted to paise; the rule table's limits are shown), description, specs as key and value rows, and order; under it the stations with label, "Sold in the app" (the pledge), "Out of service" (M4), and Delete when the station has never been booked. "Add stations" takes labels one per line or a range ("PC-01 to PC-12"), and hints that numbering as on the floor, zero-padded, keeps the order right.
@@ -145,7 +165,7 @@ apps/partner/
   playwright.config.ts    webServer: `next start -p 3101` over a fixtures build; Chromium only
   .env.example
   scripts/check-build-gate.sh   every rule of the build-time gate, case by case
-  e2e/smoke.spec.ts
+  e2e/                    operator.spec.ts, public-pages.spec.ts; smoke.spec.ts (M3)
   src/
     app/
       layout.tsx          html, fonts (next/font), metadata (noindex), globals.css with tokens under @theme
@@ -156,29 +176,39 @@ apps/partner/
       (app)/ops/page.tsx, (app)/ops/new-cafe/page.tsx
       terms/page.tsx, privacy/page.tsx, robots.ts, not-found.tsx, error.tsx, globals.css
     components/           ClientShell, AppShell, SessionGate, ShellLoading, AccountMenu, Dropdown, StateMessage
-                          (EmptyState, ErrorState), Banner, Badge, Skeleton, copy.ts; later Nav, Button, Field, Select,
-                          Switch, Sheet
+                          (EmptyState, ErrorState), Banner, Badge, Skeleton, ConfirmButton, useInPlace.ts, copy.ts;
+                          LegalPage; form/ (Form, fields, SaveRow, useForm.ts, copy.ts); later Sheet
     features/auth/        SignInScreen, PhoneForm, CodeForm, useSecondsUntil.ts, copy.ts (+ test)
     features/cafes/       queries.ts, home.ts (+ test), stations.ts (+ test), HomeRedirect, CafesScreen, CafeSwitcher,
-                          CheckInvitations, CafeOverviewScreen, copy.ts (+ test)
+                          CafeNav, CafeScreen (what every screen inside a cafe waits for), CheckInvitations,
+                          CafeOverviewScreen, PublicPageLink, summaries.tsx, copy.ts (+ test)
     features/board/       queries.ts, floor.ts, alerts.ts, search.ts, BoardScreen, StationRow, BookingCard,
                           BlockSheet, copy.ts, *.test.ts
-    features/listing/     queries.ts, coordinates.ts (+ test), DetailsForm, HoursForm, GamesPicker, copy.ts
-    features/stations/    queries.ts, TierCard, StationRow, AddStations, labels.ts (+ test), copy.ts
+    features/listing/     queries.ts, coordinates.ts, details.ts, hours.ts, games.ts (+ tests), ListingScreen,
+                          DetailsForm, PositionFields, AreaField, HoursForm, GamesPicker, copy.ts
+    features/stations/    queries.ts, labels.ts, tier.ts (+ tests), StationsScreen, TierCard, TierForm, StationRow,
+                          AddStations, copy.ts
     features/settings/    queries.ts, AppBookingsSwitch, RulesForm, Closures, copy.ts
-    features/team/        queries.ts, Members, Invites, InviteForm, copy.ts
-    features/preview/     PreviewScreen, Checklist, TermsAcceptance, PublishControls, copy.ts
-    features/ops/         queries.ts, AttentionList, CafeCancellations, NewCafeForm, copy.ts
+    features/team/        queries.ts, members.ts (+ test), TeamScreen, Members, Invites, InviteForm, LeaveCafe, copy.ts
+    features/preview/     queries.ts, PreviewScreen, PublicListing, Checklist, TermsAcceptance, PublishControls,
+                          copy.ts
+    features/ops/         queries.ts, new-cafe.ts (+ test), NewCafeScreen, copy.ts; AttentionList,
+                          CafeCancellations (M3, M4)
     providers/            QueryProvider, SessionProvider, CafeProvider
-    config/site.ts        name (working title), the founder's support WhatsApp and email (placeholders)
-    lib/                  env.ts (+ test), repositories.ts, errors.ts, format.ts
+    config/site.ts        name (working title), the legal entity, the founder's support WhatsApp and email
+                          (placeholders)
+    lib/                  env.ts (+ test), repositories.ts, errors.ts, save-error.ts (+ test), format.ts, numbers.ts
 ```
 
 `floor.ts` (each station's state from the bookings and `now`), `alerts.ts` (which bookings are new, when to sound, when to repeat), `search.ts`, `coordinates.ts` and `labels.ts` (expanding "PC-01 to PC-12") are pure and tested with Vitest. Screens compose hooks and components and hold no rules of their own.
 
-## The smoke test
+## The end-to-end tests
 
-`e2e/smoke.spec.ts` runs against a fixtures build, so it needs no backend and runs on the founder's Mac as well as in CI. It signs in as the staff persona (`+91 99999 00003`, code 123456); lands on Pixel Den's board; sees the sample unacknowledged booking in the banner and marks it seen; puts a walk-in on a free PS5 Lounge station for one hour in two taps and sees the station in use; searches the sample booking's code and finds it; signs out. From M5 it also checks the sample booking in, moves it and completes it. From M2 a second spec signs in as the operator persona, creates a draft cafe at 360 px wide and opens its preview.
+They run in Chromium over a fixtures build: `NEXT_PUBLIC_GOG_DATA_SOURCE=fixtures pnpm --filter @gog/partner build`, then `pnpm --filter @gog/partner e2e`, after one `pnpm --filter @gog/partner exec playwright install chromium` per machine. CI runs them right after its fixtures build.
+
+`e2e/operator.spec.ts` (M2) is the milestone's acceptance at 360 px: the operator starts a draft cafe, sets its week, adds a tier and stations and invites the owner; the owner signs in, joins, opens the preview and accepts the terms; the operator publishes, and the cafe reads Listed with app bookings Off. It is one test, because the sample world lives in the page and a reload starts it again. `e2e/public-pages.spec.ts` checks the pages anyone can open.
+
+`e2e/smoke.spec.ts` (M3) signs in as the staff persona (`+91 99999 00003`, code 123456); lands on Pixel Den's board; sees the sample unacknowledged booking in the banner and marks it seen; puts a walk-in on a free PS5 Lounge station for one hour in two taps and sees the station in use; searches the sample booking's code and finds it; signs out. From M5 it also checks the sample booking in, moves it and completes it.
 
 ## Acceptance
 

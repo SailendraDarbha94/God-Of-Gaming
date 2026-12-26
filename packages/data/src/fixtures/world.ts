@@ -1,10 +1,13 @@
 import {
+  CAFE_BOOKING_RULES,
   istToInstant,
   PartnerCafe,
   PartnerError,
+  type Area,
   type Booking,
   type BookingSeat,
   type Cafe,
+  type CafeClosure,
   type CafeMemberRole,
   type IsoInstant,
   type PartnerArea,
@@ -12,6 +15,8 @@ import {
   type PartnerRole,
   type PartnerTier,
   type Slug,
+  type Station,
+  type TermsAcceptance,
   type Uuid,
   type Weekday,
 } from '@gog/domain';
@@ -37,17 +42,43 @@ export interface CafeMembership {
   role: CafeMemberRole;
 }
 
-interface StoredMembership extends CafeMembership {
+export interface StoredMembership extends CafeMembership {
+  userId: Uuid;
+  /** Digits without `+`, like every stored phone. A database reads it from `auth.users`. */
+  phone: string;
+  joinedAt: IsoInstant;
+}
+
+export interface StoredInvite extends CafeMembership {
+  id: Uuid;
+  phone: string;
+  invitedAt: IsoInstant;
+  expiresAt: IsoInstant;
+  acceptedAt: IsoInstant | null;
+  revokedAt: IsoInstant | null;
+}
+
+export interface StoredTermsAcceptance extends TermsAcceptance {
+  cafeId: Uuid;
   userId: Uuid;
 }
 
-interface StoredInvite extends CafeMembership {
-  id: Uuid;
-  /** Digits without `+`, like every stored phone. */
-  phone: string;
-  expiresAt: IsoInstant;
-  acceptedAt: IsoInstant | null;
+export interface StoredClosure extends CafeClosure {
+  cafeId: Uuid;
 }
+
+/** A tier or a station with the cafe it belongs to. */
+export interface LocatedTier {
+  cafe: FixtureCafe;
+  tier: PartnerTier;
+}
+
+export interface LocatedStation extends LocatedTier {
+  station: Station;
+}
+
+/** The prefixes that keep ids made here apart from the dataset's, and one kind of row from another. */
+const ID_PREFIXES = { booking: '9', cafe: 'a', tier: 'b', station: 'c', invite: 'd' } as const;
 
 export interface FixtureWorldOptions {
   now: Clock;
@@ -77,38 +108,35 @@ const STAFF_PHONE = '919999900003';
 const LISTED_AT: IsoInstant = istToInstant('2026-11-04', 10 * 60);
 const INVITES_EXPIRE_AT: IsoInstant = istToInstant('2099-12-31', 23 * 60 + 59);
 
-/** Thirty minutes' notice everywhere except Clutch Arena, so the apps show a longer one somewhere. */
-const LONG_NOTICE: Readonly<Record<Slug, number>> = { 'clutch-arena-marathahalli': 180 };
-
 /**
  * The mutable state the fixture repositories share, so what one of them writes the others read, as
- * with one database: the seven cafes with every station, memberships, invites, and the bookings with
- * their seats (spec 04 §Fixture world). Its operations follow the SQL functions step by step and
- * throw the same codes, so the contract suites hold both implementations to one behaviour. A fixture
- * session is always a code sign-in, so nothing here mirrors `is_otp_session`; pgTAP and the Supabase
- * contract run cover that rule.
+ * with one database: the seven cafes with every station, memberships, invites, terms, closures, and the
+ * bookings with their seats (spec 04 §Fixture world). It answers who may do what and what a cafe looks
+ * like; the repositories follow the SQL functions step by step on top of it and throw the same codes, so
+ * the contract suites hold both implementations to one behaviour. A fixture session is always a code
+ * sign-in, so nothing here mirrors `is_otp_session`; pgTAP and the Supabase contract run cover that rule.
  */
 export class FixtureWorld {
   readonly now: Clock;
   readonly session: FixtureSessionStore;
-  readonly cafes: readonly FixtureCafe[] = [
-    ...bengaluru.cafes.map(listedCafe),
-    levelUpLounge(),
-  ].sort(byName);
+  readonly cafes: FixtureCafe[] = [...bengaluru.cafes.map(listedCafe), levelUpLounge()];
   readonly bookings = new Map<Uuid, StoredBooking>();
-  private readonly memberships: StoredMembership[] = [];
-  private readonly invites: StoredInvite[] = seededInvites();
-  private bookingSequence = 0;
+  readonly memberships: StoredMembership[] = [];
+  readonly invites: StoredInvite[] = seededInvites();
+  readonly termsAcceptances: StoredTermsAcceptance[] = [];
+  readonly closures: StoredClosure[] = [];
+  private readonly sequences = new Map<string, number>();
 
   constructor(options: FixtureWorldOptions) {
     this.now = options.now;
     this.session = options.session ?? new FixtureSessionStore();
   }
 
-  /** Deterministic ids: `…-000000900001`, `…-000000900002`, … */
-  nextBookingId(): Uuid {
-    this.bookingSequence += 1;
-    return fixtureId(`9${this.bookingSequence.toString().padStart(5, '0')}`);
+  /** Deterministic ids: the first booking is `…-000000900001`, the first new cafe `…-000000a00001`. */
+  nextId(kind: keyof typeof ID_PREFIXES): Uuid {
+    const next = (this.sequences.get(kind) ?? 0) + 1;
+    this.sequences.set(kind, next);
+    return fixtureId(`${ID_PREFIXES[kind]}${next.toString().padStart(5, '0')}`);
   }
 
   /** `expire_holds`: lapsed holds become `expired` and their seats are released. */
@@ -131,33 +159,82 @@ export class FixtureWorld {
     return caller.phone !== null && OPERATOR_PHONES.includes(caller.phone);
   }
 
+  /** `cafe_role`: an operator is one at every cafe that exists; null for a stranger. */
+  cafeRole(caller: AuthSession, cafeId: Uuid): PartnerRole | null {
+    if (!this.cafes.some((cafe) => cafe.id === cafeId)) {
+      return null;
+    }
+    if (this.isPlatformOperator(caller)) {
+      return 'operator';
+    }
+    return this.membership(cafeId, caller.userId)?.role ?? null;
+  }
+
   /**
-   * `accept_cafe_invites`: every pending invite to the caller's number becomes a membership. Returns
-   * the memberships it created, so someone who is already a member gets nothing for that cafe.
+   * `require_cafe_role`: the caller's role when it is one of `roles`. Without any role the cafe is
+   * `not_found`, as one that does not exist, so a stranger learns nothing; another role is `forbidden`.
    */
-  acceptInvites(caller: AuthSession, now: IsoInstant): CafeMembership[] {
-    const created: CafeMembership[] = [];
-    for (const invite of this.invites) {
-      if (
-        invite.phone !== caller.phone ||
-        invite.acceptedAt !== null ||
-        Date.parse(invite.expiresAt) <= Date.parse(now)
-      ) {
-        continue;
-      }
-      invite.acceptedAt = now;
-      if (this.membershipOf(caller, invite.cafeId) === undefined) {
-        const { cafeId, role } = invite;
-        this.memberships.push({ userId: caller.userId, cafeId, role });
-        created.push({ cafeId, role });
+  requireCafeRole(caller: AuthSession, cafeId: Uuid, roles: readonly PartnerRole[]): PartnerRole {
+    const role = this.cafeRole(caller, cafeId);
+    if (role === null) {
+      throw new PartnerError('not_found', 'cafe not found');
+    }
+    if (!roles.includes(role)) {
+      throw new PartnerError('forbidden', `not allowed for ${role}`);
+    }
+    return role;
+  }
+
+  /** A cafe the caller's role was already checked at. */
+  cafe(cafeId: Uuid): FixtureCafe {
+    const cafe = this.cafes.find((candidate) => candidate.id === cafeId);
+    if (cafe === undefined) {
+      throw new PartnerError('not_found', 'cafe not found');
+    }
+    return cafe;
+  }
+
+  locateTier(tierId: Uuid): LocatedTier | null {
+    for (const cafe of this.cafes) {
+      const tier = cafe.tiers.find((candidate) => candidate.id === tierId);
+      if (tier !== undefined) {
+        return { cafe, tier };
       }
     }
-    return created;
+    return null;
+  }
+
+  locateStation(stationId: Uuid): LocatedStation | null {
+    for (const cafe of this.cafes) {
+      for (const tier of cafe.tiers) {
+        const station = tier.stations.find((candidate) => candidate.id === stationId);
+        if (station !== undefined) {
+          return { cafe, tier, station };
+        }
+      }
+    }
+    return null;
+  }
+
+  membership(cafeId: Uuid, userId: Uuid): StoredMembership | undefined {
+    return this.memberships.find(
+      (membership) => membership.cafeId === cafeId && membership.userId === userId,
+    );
+  }
+
+  /** Whether one of the cafe's closures overlaps `[startsAt, endsAt)`. */
+  isClosedDuring(cafeId: Uuid, startsAt: IsoInstant, endsAt: IsoInstant): boolean {
+    return this.closures.some(
+      (closure) =>
+        closure.cafeId === cafeId &&
+        Date.parse(closure.startsAt) < Date.parse(endsAt) &&
+        Date.parse(startsAt) < Date.parse(closure.endsAt),
+    );
   }
 
   /** `partner_cafes`: every cafe for an operator, otherwise the caller's own, by name. */
   partnerCafes(caller: AuthSession, now: IsoInstant): PartnerCafeSummary[] {
-    return this.cafes.flatMap((cafe) => {
+    return [...this.cafes].sort(byName).flatMap((cafe) => {
       const role = this.cafeRole(caller, cafe.id);
       if (role === null) {
         return [];
@@ -178,28 +255,36 @@ export class FixtureWorld {
   }
 
   /** `partner_cafe`: `not_found` without a role there, as for a cafe that does not exist. */
-  partnerCafe(caller: AuthSession, cafeId: Uuid): PartnerCafe {
-    const cafe = this.cafes.find((candidate) => candidate.id === cafeId);
-    const role = this.cafeRole(caller, cafeId);
-    if (cafe === undefined || role === null) {
-      throw new PartnerError('not_found', 'cafe not found');
-    }
-    // No operation of this world completes a booking, closes a cafe or accepts the terms yet.
-    return PartnerCafe.parse({ ...cafe, role, counterTestedAt: null, closures: [], terms: null });
+  partnerCafe(caller: AuthSession, cafeId: Uuid, now: IsoInstant): PartnerCafe {
+    const role = this.requireCafeRole(caller, cafeId, ['owner', 'staff', 'operator']);
+    const cafe = this.cafe(cafeId);
+    const closures = this.closures
+      .filter(
+        (closure) => closure.cafeId === cafeId && Date.parse(closure.endsAt) > Date.parse(now),
+      )
+      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+    // `parse` copies, so a caller cannot alter the world; it also drops what only the world keeps.
+    return PartnerCafe.parse({
+      ...cafe,
+      role,
+      hours: [...cafe.hours].sort((a, b) => a.weekday - b.weekday),
+      tiers: [...cafe.tiers]
+        .sort((a, b) => a.sortOrder - b.sortOrder || byName(a, b))
+        .map((tier) => ({ ...tier, stations: [...tier.stations].sort(byLabel) })),
+      gameIds: [...cafe.gameIds].sort(),
+      // No operation of this world completes a booking yet.
+      counterTestedAt: null,
+      closures,
+      terms: this.latestTerms(cafeId),
+    });
   }
 
-  /** `cafe_role`: an operator is one at every cafe that exists; null for a stranger. */
-  private cafeRole(caller: AuthSession, cafeId: Uuid): PartnerRole | null {
-    if (this.isPlatformOperator(caller)) {
-      return 'operator';
-    }
-    return this.membershipOf(caller, cafeId)?.role ?? null;
-  }
-
-  private membershipOf(caller: AuthSession, cafeId: Uuid): StoredMembership | undefined {
-    return this.memberships.find(
-      (membership) => membership.cafeId === cafeId && membership.userId === caller.userId,
+  /** The latest acceptance by someone who is an owner now. */
+  private latestTerms(cafeId: Uuid): TermsAcceptance | null {
+    const accepted = this.termsAcceptances.filter(
+      (terms) => terms.cafeId === cafeId && this.membership(cafeId, terms.userId)?.role === 'owner',
     );
+    return accepted.at(-1) ?? null;
   }
 
   /** Confirmed app bookings that have not ended; no operation of this world acknowledges one yet. */
@@ -233,11 +318,17 @@ export function releaseSeats(seats: BookingSeat[], releasedAt: IsoInstant): Book
   return seats.map((seat) => (seat.releasedAt === null ? { ...seat, releasedAt } : seat));
 }
 
-function partnerArea(slug: Slug): PartnerArea {
-  const area = bengaluru.areas.find((candidate) => candidate.slug === slug);
+/** Lowest label first: how a cafe's stations are listed and allocated. */
+export function byLabel(a: Station, b: Station): number {
+  return a.label.localeCompare(b.label, 'en');
+}
+
+/** An area of the dataset as a cafe's record embeds it, or null when there is none. */
+export function findPartnerArea(matches: (area: Area) => boolean): PartnerArea | null {
+  const area = bengaluru.areas.find(matches);
   const city = bengaluru.cities.find((candidate) => candidate.slug === area?.citySlug);
   if (area === undefined || city === undefined) {
-    throw new RangeError(`Unknown area in fixtures: ${slug}`);
+    return null;
   }
   return {
     id: area.id,
@@ -247,6 +338,14 @@ function partnerArea(slug: Slug): PartnerArea {
     cityName: city.name,
     cityIsLive: city.isLive,
   };
+}
+
+function partnerArea(slug: Slug): PartnerArea {
+  const area = findPartnerArea((candidate) => candidate.slug === slug);
+  if (area === null) {
+    throw new RangeError(`Unknown area in fixtures: ${slug}`);
+  }
+  return area;
 }
 
 /** One of the six public cafes with what only its own people see (spec 08 §A cafe's settings). */
@@ -265,11 +364,11 @@ function listedCafe(cafe: Cafe): FixtureCafe {
     amenities: cafe.amenities,
     whatsapp: cafe.whatsapp,
     mapsUrl: cafe.mapsUrl,
-    appBookingsEnabled: true,
+    appBookingsEnabled: cafe.appBookingsEnabled,
     appBookingsApprovedAt: LISTED_AT,
     suspendedAt: null,
-    appNoticeMinutes: LONG_NOTICE[cafe.slug] ?? 30,
-    noShowGraceMinutes: 15,
+    appNoticeMinutes: cafe.appNoticeMinutes,
+    noShowGraceMinutes: cafe.noShowGraceMinutes,
     images: cafe.images,
     hours: cafe.hours,
     tiers: cafe.tiers.map((tier) => ({
@@ -280,7 +379,9 @@ function listedCafe(cafe: Cafe): FixtureCafe {
       hourlyRatePaise: tier.hourlyRatePaise,
       specs: tier.specs,
       sortOrder: tier.sortOrder,
-      stations: bengaluru.stations.filter((station) => station.tierId === tier.id),
+      stations: bengaluru.stations
+        .filter((station) => station.tierId === tier.id)
+        .map((station) => ({ ...station })),
     })),
     gameIds: cafe.games.map((game) => game.id).sort(),
   };
@@ -309,8 +410,8 @@ function levelUpLounge(): FixtureCafe {
     appBookingsEnabled: false,
     appBookingsApprovedAt: null,
     suspendedAt: null,
-    appNoticeMinutes: 180,
-    noShowGraceMinutes: 15,
+    appNoticeMinutes: CAFE_BOOKING_RULES.noticeDefaultMinutes,
+    noShowGraceMinutes: CAFE_BOOKING_RULES.graceDefaultMinutes,
     images: [],
     hours: weekdays.map((weekday) => ({
       weekday,
@@ -371,7 +472,12 @@ function levelUpTier(
 
 /** The invites that make the owner and staff test numbers members at their first sign-in (spec 08). */
 function seededInvites(): StoredInvite[] {
-  const pending = { expiresAt: INVITES_EXPIRE_AT, acceptedAt: null };
+  const pending = {
+    invitedAt: LISTED_AT,
+    expiresAt: INVITES_EXPIRE_AT,
+    acceptedAt: null,
+    revokedAt: null,
+  };
   return [
     { id: fixtureId(601), cafeId: PIXEL_DEN_ID, phone: OWNER_PHONE, role: 'owner', ...pending },
     { id: fixtureId(602), cafeId: LEVEL_UP_ID, phone: OWNER_PHONE, role: 'owner', ...pending },

@@ -7,12 +7,12 @@ import { colors, radii, spacing, touchTarget } from '../../lib/theme';
 
 export interface SeatStepperProps {
   value: number;
-  /** The upper bound for this tier: the booking rule or the tier's station count, whichever is lower. */
+  /** The upper bound for this tier: the booking rule or the stations the cafe pledges, whichever is lower. */
   max: number;
   onChange: (seats: number) => void;
 }
 
-/** Squad size, 1 to 10 (spec 02 §Constants), never more than the tier has stations. */
+/** Squad size, 1 to 10 (spec 02 §Constants), never more than the app may sell of the tier. */
 export function SeatStepper({ value, max, onChange }: SeatStepperProps) {
   const canDecrement = value > BOOKING_RULES.minSeats;
   const canIncrement = value < max;
@@ -48,7 +48,7 @@ export function SeatStepper({ value, max, onChange }: SeatStepperProps) {
       </View>
       {cappedByTier ? (
         <Text variant="caption" tone="muted">
-          This tier has {formatStations(max)}.
+          The app sells {formatStations(max)} of this tier.
         </Text>
       ) : null}
     </View>

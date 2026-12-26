@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BOOKING_RULES, DEFAULT_CITY_SLUG, IST_OFFSET_MINUTES } from './constants';
+import {
+  BOOKING_RULES,
+  CAFE_BOOKING_RULES,
+  DEFAULT_CITY_SLUG,
+  INVITE_RULES,
+  IST_OFFSET_MINUTES,
+  LISTING_RULES,
+  PARTNER_TERMS_VERSION,
+} from './constants';
 import { Slug } from './scalars';
 
 describe('constants', () => {
@@ -27,5 +35,62 @@ describe('constants', () => {
       maxLiveHolds: 3,
       maxUpcomingBookings: 10,
     });
+  });
+
+  // `check_cafe_basics`, `update_cafe_details`, `save_station_tier`, `add_stations` and
+  // `set_cafe_games`; pgTAP 008 tries the same edges.
+  it('pins the listing rules shared with the listing functions', () => {
+    expect(LISTING_RULES).toEqual({
+      cafeNameMin: 2,
+      cafeNameMax: 80,
+      addressMin: 3,
+      addressMax: 200,
+      descriptionMax: 1200,
+      amenitiesMax: 12,
+      mapsUrlMax: 500,
+      mapsUrlPrefixes: [
+        'https://maps.app.goo.gl/',
+        'https://goo.gl/maps/',
+        'https://maps.google.com/',
+        'https://www.google.com/maps',
+        'https://google.com/maps',
+      ],
+      latMin: 6,
+      latMax: 37.5,
+      lngMin: 68,
+      lngMax: 97.5,
+      tierNameMin: 2,
+      tierNameMax: 40,
+      tierDescriptionMax: 300,
+      tierSortOrderMax: 99,
+      hourlyRateMinPaise: 1000,
+      hourlyRateMaxPaise: 500000,
+      specsMaxKeys: 12,
+      specValueMax: 60,
+      stationLabelMax: 16,
+      stationsPerCall: 50,
+      gamesMax: 60,
+    });
+  });
+
+  // The checks and defaults of `cafes.app_notice_minutes` and `no_show_grace_minutes`; pgTAP 001.
+  it("pins the bounds of a cafe's booking rules", () => {
+    expect(CAFE_BOOKING_RULES).toEqual({
+      noticeMinMinutes: 30,
+      noticeMaxMinutes: 1440,
+      noticeStepMinutes: 30,
+      noticeDefaultMinutes: 180,
+      graceMinMinutes: 5,
+      graceMaxMinutes: 60,
+      graceDefaultMinutes: 15,
+    });
+  });
+
+  it('pins the life of an invite, the default of cafe_invites.expires_at', () => {
+    expect(INVITE_RULES).toEqual({ expiryDays: 14 });
+  });
+
+  it('names the partner terms by date, as the check on terms_version asks', () => {
+    expect(PARTNER_TERMS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}(-[a-z0-9]+)*$/);
   });
 });

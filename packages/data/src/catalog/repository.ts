@@ -3,6 +3,7 @@ import type {
   Cafe,
   CafeCard,
   City,
+  Game,
   IsoInstant,
   Promotion,
   Slug,
@@ -33,6 +34,8 @@ export interface CatalogRepository {
   listCafes(filter: CafeFilter): Promise<CafeCard[]>;
   listCafeSlugs(citySlug: Slug): Promise<Slug[]>;
   getCafe(slug: Slug): Promise<Cafe | null>;
+  /** Every game a cafe can offer, by name; the partner app picks from it. */
+  listGames(): Promise<Game[]>;
   listPromotions(filter: PromotionFilter): Promise<Promotion[]>;
   getPromotion(slug: Slug): Promise<Promotion | null>;
 }

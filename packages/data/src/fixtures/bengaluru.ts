@@ -157,6 +157,8 @@ interface CafeSeed {
   description: string;
   amenities: string[];
   hours: OpeningHours[];
+  /** Thirty minutes unless given. */
+  appNoticeMinutes?: number;
   tiers: TierSeed[];
   gameSlugs: Slug[];
 }
@@ -386,6 +388,8 @@ const CAFE_SEEDS: CafeSeed[] = [
       'A 34-seat esports venue on Outer Ring Road with a ten-PC tournament stage. Standard PC rows take walk-ins; the stage is booked for scrims and community cups. Open until 04:00 on Fridays and Saturdays.',
     amenities: ['ac', 'tournament-ready', 'streaming-setup', 'late-night', 'parking'],
     hours: clutchArenaHours,
+    // The one that asks for longer, so the apps show a longer notice somewhere.
+    appNoticeMinutes: 180,
     tiers: [
       {
         name: 'Standard PC',
@@ -452,6 +456,7 @@ function tiersFor(cafeNo: number, seed: CafeSeed): StationTier[] {
     description: tier.description,
     hourlyRatePaise: tier.hourlyRatePaise,
     stationCount: tier.stationCount,
+    bookableStationCount: tier.stationCount,
     specs: tier.specs,
     sortOrder: index,
   }));
@@ -487,6 +492,9 @@ function cafeFor(cafeNo: number, seed: CafeSeed): Cafe {
     amenities: seed.amenities,
     whatsapp: seed.whatsapp,
     mapsUrl: `https://maps.google.com/?q=${area.lat},${area.lng}`,
+    appBookingsEnabled: true,
+    appNoticeMinutes: seed.appNoticeMinutes ?? 30,
+    noShowGraceMinutes: 15,
     images: imagesFor(cafeNo, seed),
     hours: seed.hours,
     tiers: tiersFor(cafeNo, seed),

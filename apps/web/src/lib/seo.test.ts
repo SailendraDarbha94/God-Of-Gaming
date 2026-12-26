@@ -24,6 +24,9 @@ const pixelDen: Cafe = {
   amenities: ['ac', 'food'],
   whatsapp: '+919999900101',
   mapsUrl: 'https://maps.google.com/?q=12.9352,77.6245',
+  appBookingsEnabled: true,
+  appNoticeMinutes: 30,
+  noShowGraceMinutes: 15,
   images: [
     {
       id: '00000000-0000-4000-8000-000000000511',
@@ -45,6 +48,7 @@ const pixelDen: Cafe = {
       description: null,
       hourlyRatePaise: 8000,
       stationCount: 12,
+      bookableStationCount: 12,
       specs: { gpu: 'RTX 4060', refresh: '165 Hz' },
       sortOrder: 1,
     },
@@ -56,6 +60,7 @@ const pixelDen: Cafe = {
       description: null,
       hourlyRatePaise: 15000,
       stationCount: 4,
+      bookableStationCount: 4,
       specs: { screen: '55" 4K' },
       sortOrder: 3,
     },

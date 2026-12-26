@@ -4,6 +4,7 @@ import {
   formatPhoneDigits,
   normaliseIndianMobileInput,
   phoneDigits,
+  whatsappUrl,
   toIndianMobileE164,
 } from './phone';
 
@@ -52,6 +53,7 @@ describe('phoneDigits and formatPhoneDigits', () => {
   it('drops the plus, as GoTrue does before it stores a number', () => {
     expect(phoneDigits('+919999900001')).toBe('919999900001');
     expect(phoneDigits('919999900001')).toBe('919999900001');
+    expect(whatsappUrl('+919999900001')).toBe('https://wa.me/919999900001');
   });
 
   it('writes a stored Indian mobile the way people read one', () => {

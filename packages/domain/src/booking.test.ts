@@ -6,11 +6,13 @@ import {
   BookingRequest,
   BookingSeat,
   canTransition,
+  effectiveLeadMinutes,
   holdExpiresAt,
   quote,
   validateBookingRequest,
   type ValidationIssue,
 } from './booking';
+import { BOOKING_RULES } from './constants';
 import { BookingStatus } from './enums';
 import type { Result } from './result';
 
@@ -92,6 +94,13 @@ describe('booking schemas', () => {
   });
 });
 
+describe('effectiveLeadMinutes', () => {
+  it("is the cafe's notice, and never less than the global minimum", () => {
+    expect(effectiveLeadMinutes({ appNoticeMinutes: 180 })).toBe(180);
+    expect(effectiveLeadMinutes({ appNoticeMinutes: 0 })).toBe(BOOKING_RULES.minLeadMinutes);
+  });
+});
+
 describe('validateBookingRequest', () => {
   it('accepts a well-formed request inside the rules', () => {
     expect(validateBookingRequest(validRequest, NOW)).toEqual({ ok: true, value: validRequest });
@@ -113,6 +122,17 @@ describe('validateBookingRequest', () => {
     expect(
       validateBookingRequest({ ...validRequest, startsAt: '2026-12-04T10:00:00Z' }, NOW).ok,
     ).toBe(true);
+  });
+
+  it("holds a start to the cafe's notice when one is given", () => {
+    const at = (startsAt: string) =>
+      codesOf(
+        validateBookingRequest({ ...validRequest, startsAt }, '2026-11-04T10:00:00Z', {
+          minLeadMinutes: 180,
+        }),
+      );
+    expect(at('2026-11-04T12:30:00Z')).toEqual(['start_too_soon']);
+    expect(at('2026-11-04T13:00:00Z')).toEqual([]);
   });
 
   it('accepts an offset form of an aligned IST start', () => {

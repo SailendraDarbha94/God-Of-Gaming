@@ -1,4 +1,4 @@
-import { isBookable, mapsUrlFor } from '@gog/domain';
+import { mapsUrlFor } from '@gog/domain';
 import * as Linking from 'expo-linking';
 import { Stack, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
@@ -11,6 +11,7 @@ import { Screen } from '../../src/components/Screen';
 import { Section } from '../../src/components/Section';
 import { Text } from '../../src/components/Text';
 import { AmenityChips } from '../../src/features/catalog/AmenityChips';
+import { directBooking, isTierBookable } from '../../src/features/catalog/bookability';
 import { CafeDetailSkeleton } from '../../src/features/catalog/CafeDetailSkeleton';
 import { Gallery } from '../../src/features/catalog/Gallery';
 import { GameChips } from '../../src/features/catalog/GameChips';
@@ -71,8 +72,8 @@ export default function CafeScreen() {
     return notFound;
   }
 
-  const bookable = isBookable(data);
   const mapsUrl = mapsUrlFor(data);
+  const direct = directBooking(data);
 
   return (
     <>
@@ -84,21 +85,18 @@ export default function CafeScreen() {
           <Text tone="muted">
             {data.area.name} · {data.addressLine}
           </Text>
-          <Button
-            label="Open in Maps"
-            variant="secondary"
-            onPress={() => {
-              void Linking.openURL(mapsUrl);
-            }}
-          />
+          <OpenLinkButton label="Open in Maps" url={mapsUrl} />
         </View>
 
         <Text style={styles.description}>{data.description}</Text>
         <AmenityChips amenities={data.amenities} />
 
-        {bookable ? null : (
+        {direct === null ? null : (
           <View style={styles.notice}>
-            <Notice message="This cafe is not taking bookings right now." />
+            <Notice message={direct.message} />
+            {direct.whatsappUrl === null ? null : (
+              <OpenLinkButton label="Book on WhatsApp" url={direct.whatsappUrl} />
+            )}
           </View>
         )}
 
@@ -111,7 +109,7 @@ export default function CafeScreen() {
             <TierRow
               key={tier.id}
               tier={tier}
-              bookable={bookable}
+              bookable={isTierBookable(data, tier)}
               onBook={() => {
                 router.push({
                   pathname: '/book/[tierId]',
@@ -130,6 +128,18 @@ export default function CafeScreen() {
   );
 }
 
+function OpenLinkButton({ label, url }: { label: string; url: string }) {
+  return (
+    <Button
+      label={label}
+      variant="secondary"
+      onPress={() => {
+        void Linking.openURL(url);
+      }}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
   heading: {
     gap: spacing.sm,
@@ -141,6 +151,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   notice: {
+    gap: spacing.md,
     marginTop: spacing.lg,
   },
 });

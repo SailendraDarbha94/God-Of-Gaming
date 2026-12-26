@@ -101,4 +101,77 @@ describe('FixtureBookingRepository specifics', () => {
     expect(next.seats.map((seat) => seat.stationLabel)).toEqual(['STD-03']);
     expect(await asAlice.listMine()).toHaveLength(1);
   });
+
+  describe("the cafe's own rules (ADR 0016)", () => {
+    const pixelDen = () => {
+      const clock = new FakeClock(START);
+      const world = createFixtureWorld({ now: clock.now, session: signedIn() });
+      const cafe = world.cafe(request.cafeId);
+      const repository = new FixtureBookingRepository({ world });
+      const freeSeats = async (startsAt: IsoInstant): Promise<number | undefined> => {
+        const slots = await repository.getAvailability({
+          tierId: request.tierId,
+          day: '2026-11-17',
+          durationMinutes: 60,
+        });
+        return slots.find((slot) => slot.startsAt === startsAt)?.freeSeats;
+      };
+      return { clock, world, cafe, repository, freeSeats };
+    };
+
+    it('shows no slots and takes no hold with app bookings off', async () => {
+      const { cafe, repository, freeSeats } = pixelDen();
+      cafe.appBookingsEnabled = false;
+      expect(await freeSeats(request.startsAt)).toBeUndefined();
+      await expect(repository.createHold(request)).rejects.toMatchObject({
+        code: 'cafe_not_bookable',
+        message: 'cafe is not taking app bookings',
+      });
+    });
+
+    it('needs the notice the cafe asks for, to the minute', async () => {
+      const { clock, cafe, repository, freeSeats } = pixelDen();
+      cafe.appNoticeMinutes = 180;
+      // 17 November, 11:00 IST: 14:00 is exactly three hours away.
+      clock.advance(7 * 24 * 60 + 60);
+      expect(await freeSeats(request.startsAt)).toBe(12);
+      expect(await freeSeats('2026-11-17T08:00:00Z')).toBe(0);
+      clock.advance(1);
+      expect(await freeSeats(request.startsAt)).toBe(0);
+      await expect(repository.createHold(request)).rejects.toMatchObject({
+        code: 'invalid_request',
+        message: 'start must be at least 180 minutes from now',
+      });
+    });
+
+    it('keeps clear of a closure, and only of the cafe it closes', async () => {
+      const { world, repository, freeSeats } = pixelDen();
+      const closure = { startsAt: request.startsAt, endsAt: '2026-11-17T10:30:00Z', note: null };
+      world.closures.push({ ...closure, id: fixtureId(1), cafeId: request.cafeId });
+      expect(await freeSeats('2026-11-17T07:30:00Z')).toBe(12);
+      expect(await freeSeats('2026-11-17T08:00:00Z')).toBe(0);
+      expect(await freeSeats('2026-11-17T10:30:00Z')).toBe(12);
+      await expect(repository.createHold(request)).rejects.toMatchObject({
+        code: 'outside_hours',
+        message: 'the cafe is closed then',
+      });
+      await expect(
+        repository.createHold({ ...request, cafeId: fixtureId(302), tierId: fixtureId(321) }),
+      ).resolves.toMatchObject({ status: 'held' });
+    });
+
+    it('sells only stations that are in service and pledged to the app', async () => {
+      const { cafe, repository, freeSeats } = pixelDen();
+      cafe.tiers[0]?.stations.forEach((station, index) => {
+        station.isAppBookable = index >= 9;
+        station.isActive = index !== 9;
+      });
+      expect(await freeSeats(request.startsAt)).toBe(2);
+      await expect(repository.createHold({ ...request, seatCount: 3 })).rejects.toMatchObject({
+        code: 'not_enough_seats',
+      });
+      const held = await repository.createHold(request);
+      expect(held.seats.map((seat) => seat.stationLabel)).toEqual(['STD-11', 'STD-12']);
+    });
+  });
 });

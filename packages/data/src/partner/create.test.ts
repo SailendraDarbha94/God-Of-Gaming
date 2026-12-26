@@ -4,7 +4,15 @@ import { createPublicClient } from '../client';
 import { createAuthGateway } from '../factory';
 import { sharedFixtureSession } from '../fixtures/session-store';
 import { createFixtureWorld } from '../fixtures/world';
-import { createPartnerRepositories, FixturePartnerRepository, SupabasePartnerRepository } from '.';
+import {
+  createPartnerRepositories,
+  FixtureListingRepository,
+  FixtureMembershipRepository,
+  FixturePartnerRepository,
+  SupabaseListingRepository,
+  SupabaseMembershipRepository,
+  SupabasePartnerRepository,
+} from '.';
 
 describe('createPartnerRepositories', () => {
   afterEach(() => {
@@ -13,12 +21,14 @@ describe('createPartnerRepositories', () => {
 
   it('builds the implementation of the chosen source', () => {
     const client = createPublicClient({ url: 'http://127.0.0.1:54321', key: 'anon-key' });
-    expect(createPartnerRepositories({ source: 'fixtures' }).partner).toBeInstanceOf(
-      FixturePartnerRepository,
-    );
-    expect(createPartnerRepositories({ source: 'supabase', client }).partner).toBeInstanceOf(
-      SupabasePartnerRepository,
-    );
+    const fixtures = createPartnerRepositories({ source: 'fixtures' });
+    expect(fixtures.partner).toBeInstanceOf(FixturePartnerRepository);
+    expect(fixtures.listing).toBeInstanceOf(FixtureListingRepository);
+    expect(fixtures.membership).toBeInstanceOf(FixtureMembershipRepository);
+    const supabase = createPartnerRepositories({ source: 'supabase', client });
+    expect(supabase.partner).toBeInstanceOf(SupabasePartnerRepository);
+    expect(supabase.listing).toBeInstanceOf(SupabaseListingRepository);
+    expect(supabase.membership).toBeInstanceOf(SupabaseMembershipRepository);
   });
 
   it.each([
