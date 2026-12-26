@@ -63,8 +63,11 @@ BookingSeat   { stationId: Uuid; stationLabel: string; releasedAt: IsoInstant | 
 Booking       { id: Uuid; cafe: CafeRef; tier: { id: Uuid; name: string; kind: StationKind }; status: BookingStatus;
                 startsAt: IsoInstant; endsAt: IsoInstant; seatCount: number; playerCount: number | null;
                 hourlyRatePaise: Paise; groupRatesPaise: Paise[]; totalPaise: Paise; lockFeePaise: Paise;
-                holdExpiresAt: IsoInstant | null; source: BookingSource; seats: BookingSeat[]; createdAt: IsoInstant }
+                holdExpiresAt: IsoInstant | null; source: BookingSource; seats: BookingSeat[]; createdAt: IsoInstant;
+                cafeCancelReason: string | null }
 ```
+
+`cafeCancelReason` is what the cafe's staff wrote when they cancelled the booking, for the player to read; it is null for every other booking, one the player cancelled included.
 
 `Cafe.bookable` is a derived helper, not a field: `isBookable(cafe) = cafe.status === 'live' && cafe.appBookingsEnabled && cafe.tiers.some(t => t.bookableStationCount > 0)`. A live cafe with app bookings off is listed only (ADR 0016). `stationCount` is the stations in service; `bookableStationCount` those of them the cafe pledges to the app, the most a booking can get. `appNoticeMinutes` and `noShowGraceMinutes` are parsed within `CAFE_BOOKING_RULES`. `mapsUrlFor(cafe)` is the other derived helper: `cafe.mapsUrl` or, when null, `https://maps.google.com/?q=<lat>,<lng>`, so both apps build the map link the same way.
 
@@ -229,6 +232,8 @@ COUNTER_RULES = {
   extendMinMinutes: 15,
   extendMaxMinutes: 240,
   extendAfterEndMinutes: 30,
+  checkInEarlyMinutes: 30,
+  resolveWithinHours: 24,
   noteMax: 200,
   reasonMin: 3,
   reasonMax: 200,
@@ -300,7 +305,7 @@ Counter (iteration 2):
 - `openingDayOf(hours: OpeningHours[], instant: IsoInstant): LocalDate` — the day the cafe opened for that instant: the previous one while its overnight window is still open.
 - `boardRange(hours: OpeningHours[], now: IsoInstant): { from: IsoInstant; to: IsoInstant }` — from the opening of the opening day of `now` (IST midnight on a day the cafe is closed) to eight days later, the most `partner_bookings` accepts: today and the next seven.
 - `isUnacknowledged(booking, now): boolean` — a confirmed app booking that nobody at the cafe has marked as seen and that has not ended, the condition of `unacknowledged_count` and of the operator's list.
-- `counterActions(booking, now): CounterAction[]` — what the counter can do with a booking or block, in the board's order: `'acknowledge' | 'extend' | 'complete' | 'cancel'`. A block can be extended until 30 minutes after its end, and ended only while it runs, because one still to come is cancelled instead. A booking is cancelled until it is checked in or over. M5 adds the check-in and what follows it.
+- `counterActions(booking, now, cafe: Pick<PartnerCafe, 'noShowGraceMinutes'>): CounterAction[]` — what the counter can do with a booking or block, in the board's order: `'acknowledge' | 'check_in' | 'no_show' | 'extend' | 'add_time' | 'move' | 'complete' | 'cancel'`. A squad can be checked in from 30 minutes before the start, and marked a no-show once the grace period the booking was made with is over (the cafe's, where it has none), both until 24 hours after the end. A block can be extended until 30 minutes after its end, and ended only while it runs, because one still to come is cancelled instead. `add_time`, a new block that starts when an app booking ends, is for a squad that was checked in, until 5 minutes after the end. Whatever is confirmed and not over can move. A checked-in booking can be completed; any other is cancelled until it is over.
 - `validateCounterBlock(input, now)` and `validateClosure(input, now)`, as the validators above; which stations are free, and which bookings are in the way, is for the database to say. `validateCafeCancellation(input, source)` — an app booking needs a reason, a block may have one.
 
 Money and text:

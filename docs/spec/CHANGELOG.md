@@ -2,6 +2,24 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-26 — Iteration 2, M5: check-in, no-shows and completing a visit
+
+The visit itself: a squad arrives, changes stations, stays longer or never comes, and the player reads why a cafe cancelled.
+
+- `supabase/migrations/20261117122100_counter_lifecycle.sql`, `…122200_settle_finished_bookings.sql`, `…122300_cron_settle_finished_bookings.sql`, `…122400_my_booking_details_cafe_cancel.sql` — `check_in_booking`, `mark_no_show`, `move_booking_seat`, the sweeper with its schedule, and `cafe_cancel_reason` in the player's view. `supabase/tests/011_counter_lifecycle.sql` is new; pgTAP 001 has the grants.
+- `packages/domain` — the rest of `counterActions`, two numbers in `COUNTER_RULES`, `Booking.cafeCancelReason`.
+- `packages/data` — `checkIn`, `markNoShow` and `moveSeat` in both implementations, the sweeper in the fixture world, and contract cases for the visit.
+- `apps/partner` — the buttons, "Needs attention" on the board, and the visit in `e2e/smoke.spec.ts`.
+- `apps/player` — "Cancelled by the cafe" with the reason, in the list and on the booking; until when the cafe keeps a late squad's seats.
+- `apps/web` — `/for-cafes` describes the counter board in place of "Counter tool later". It does not link to the partner app, which has no public address yet.
+- `docs/spec/02-domain-model.md`, `03-database.md`, `04-packages.md`, `05-web.md`, `06-player-app.md`, `09-partner-app.md`, `README.md` — the same; what was decided on the way is in `09-partner-app.md`, Status.
+- Differs from the plan (`iteration-2/03-database.md`): the sweeper completes a counter block 30 minutes after its end, not at its end, because `extend_counter_block` may extend it until then and refuses a completed one. The function could otherwise fail within minutes of the end, by chance.
+- Differs from the plan (`iteration-2/05-partner-app.md`): "Move" is offered for a station going out of service and not for a closure or new hours, which another station does not avoid; the board makes a second read, for bookings of the last 24 hours from before it opened today. `counterActions` offers `add_time` only for a squad that was checked in, until 5 minutes after its end, the most a block can be backdated.
+- Fixed while trying it: for up to ten seconds after a move, the board showed the new station as free, because the seat began after the board's last tick.
+- Known limit: the player app shows the cafe's grace period of today. A booking keeps the one it was made with, so if the cafe changes it in between, the two differ until the visit; the counter goes by the booking's.
+- Evidence (26 December): all pgTAP files pass, 1,023 tests, 88 of them new, and the contract suites pass on fixtures and against the pinned CLI's stack. `pnpm check` and the partner app's end-to-end tests pass. In Chromium at 360 by 800 and 1,366 by 768, on sample data: check-in, a no-show, moving one station of three, more time, completing, a booking of last night settled the next morning, and a booking moved off a station so that it can go out of service, with no horizontal scroll. The same visit was then run from the board's screens against the pinned CLI's stack, where the bookings and the audit log showed each step.
+- Not done: neither app was run on a phone or a simulator; the visit with both apps on real phones is part of the rehearsal before L4 (`iteration-2/06-verification.md`). The player app's list and booking screen were seen in a browser only, in a scratch copy with `react-native-web`.
+
 ## 2026-12-26 — Iteration 2, M4: walk-ins, closures and the app-bookings switch
 
 What the app sells of a cafe now follows what happens at its counter (ADR 0016).
