@@ -1,6 +1,6 @@
 -- 001: the schema exists as docs/spec/03-database.md describes it.
 begin;
-select plan(173);
+select plan(197);
 
 -- Enums
 select has_enum('public', 'station_kind', 'enum station_kind exists');
@@ -92,7 +92,7 @@ select has_trigger('auth', 'users', 'on_auth_user_created', 'on_auth_user_create
 -- and a password set before the phone was confirmed is cleared by another (ADR 0018)
 select has_trigger('auth', 'users', 'on_auth_phone_confirmed', 'on_auth_phone_confirmed trigger exists');
 
--- Function privileges, the whole matrix (85): Supabase grants every new public function to anon
+-- Function privileges, the whole matrix (109): Supabase grants every new public function to anon
 -- and authenticated by default, so a migration that forgets the revoke would otherwise pass CI.
 select ok(
   has_function_privilege(r, f, 'execute') = expected,
@@ -183,7 +183,31 @@ from (values
   ('anon',          'public.operator_unacknowledged_bookings(integer)', false),
   ('authenticated', 'public.operator_unacknowledged_bookings(integer)', true),
   ('anon',          'public.operator_booker_phone(uuid)', false),
-  ('authenticated', 'public.operator_booker_phone(uuid)', true)
+  ('authenticated', 'public.operator_booker_phone(uuid)', true),
+  ('anon',          'public.set_app_bookings(uuid, boolean)', false),
+  ('authenticated', 'public.set_app_bookings(uuid, boolean)', true),
+  ('anon',          'public.operator_approve_app_bookings(uuid, boolean)', false),
+  ('authenticated', 'public.operator_approve_app_bookings(uuid, boolean)', true),
+  ('anon',          'public.operator_suspend_cafe(uuid, boolean)', false),
+  ('authenticated', 'public.operator_suspend_cafe(uuid, boolean)', true),
+  ('anon',          'public.set_app_booking_rules(uuid, integer, integer)', false),
+  ('authenticated', 'public.set_app_booking_rules(uuid, integer, integer)', true),
+  ('anon',          'public.set_station_active(uuid, boolean)', false),
+  ('authenticated', 'public.set_station_active(uuid, boolean)', true),
+  ('anon',          'public.add_cafe_closure(uuid, timestamptz, timestamptz, text)', false),
+  ('authenticated', 'public.add_cafe_closure(uuid, timestamptz, timestamptz, text)', true),
+  ('anon',          'public.remove_cafe_closure(uuid)', false),
+  ('authenticated', 'public.remove_cafe_closure(uuid)', true),
+  ('anon',          'public.create_counter_block(uuid, uuid, integer, public.booking_block_kind, uuid[], integer, timestamptz, text)', false),
+  ('authenticated', 'public.create_counter_block(uuid, uuid, integer, public.booking_block_kind, uuid[], integer, timestamptz, text)', true),
+  ('anon',          'public.extend_counter_block(uuid, integer)', false),
+  ('authenticated', 'public.extend_counter_block(uuid, integer)', true),
+  ('anon',          'public.complete_booking(uuid)', false),
+  ('authenticated', 'public.complete_booking(uuid)', true),
+  ('anon',          'public.cafe_cancel_booking(uuid, text)', false),
+  ('authenticated', 'public.cafe_cancel_booking(uuid, text)', true),
+  ('anon',          'public.operator_cafe_cancellations(integer)', false),
+  ('authenticated', 'public.operator_cafe_cancellations(integer)', true)
 ) as t(r, f, expected);
 
 -- Table privileges (4): clients write booking rows only through the functions, and RLS never
@@ -258,31 +282,43 @@ select is(
     'accept_cafe_invites()',
     'accept_partner_terms(uuid,text)',
     'acknowledge_bookings(uuid,uuid[])',
+    'add_cafe_closure(uuid,timestamp with time zone,timestamp with time zone,text)',
     'add_stations(uuid,text[])',
+    'cafe_cancel_booking(uuid,text)',
     'cancel_booking(uuid)',
+    'complete_booking(uuid)',
     'confirm_booking(uuid)',
     'create_booking(uuid,uuid,timestamp with time zone,integer,integer,integer)',
+    'create_counter_block(uuid,uuid,integer,booking_block_kind,uuid[],integer,timestamp with time zone,text)',
     'delete_station(uuid)',
     'delete_station_tier(uuid)',
+    'extend_counter_block(uuid,integer)',
     'get_availability(uuid,date,integer,integer)',
     'invite_cafe_member(uuid,text,cafe_member_role)',
     'is_platform_operator()',
+    'operator_approve_app_bookings(uuid,boolean)',
     'operator_booker_phone(uuid)',
+    'operator_cafe_cancellations(integer)',
     'operator_create_cafe(text,text,uuid,text,double precision,double precision)',
     'operator_set_cafe_slug(uuid,text)',
+    'operator_suspend_cafe(uuid,boolean)',
     'operator_unacknowledged_bookings(integer)',
     'partner_bookings(uuid,timestamp with time zone,timestamp with time zone)',
     'partner_cafe(uuid)',
     'partner_cafe_invites(uuid)',
     'partner_cafe_members(uuid)',
     'partner_cafes()',
+    'remove_cafe_closure(uuid)',
     'remove_cafe_member(uuid,uuid)',
     'revoke_cafe_invite(uuid)',
     'save_station_tier(uuid,station_kind,text,integer,integer[],jsonb,smallint,uuid,text)',
+    'set_app_booking_rules(uuid,integer,integer)',
+    'set_app_bookings(uuid,boolean)',
     'set_cafe_games(uuid,uuid[])',
     'set_cafe_hours(uuid,jsonb)',
     'set_cafe_member_role(uuid,uuid,cafe_member_role)',
     'set_cafe_status(uuid,cafe_status)',
+    'set_station_active(uuid,boolean)',
     'update_cafe_details(uuid,text,uuid,text,double precision,double precision,text,text[],text,text)',
     'update_station(uuid,text,boolean)'
   ],
