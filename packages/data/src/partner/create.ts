@@ -1,8 +1,10 @@
 import type { DataSourceOptions } from '../factory';
+import { FixtureCounterRepository } from './fixture-counter';
 import { FixtureListingRepository } from './fixture-listing';
 import { FixtureMembershipRepository } from './fixture-membership';
 import { FixturePartnerRepository } from './fixture-partner';
 import type { PartnerRepositories } from './repositories';
+import { SupabaseCounterRepository } from './supabase-counter';
 import { SupabaseListingRepository } from './supabase-listing';
 import { SupabaseMembershipRepository } from './supabase-membership';
 import { SupabasePartnerRepository } from './supabase-partner';
@@ -19,6 +21,7 @@ export function createPartnerRepositories(options: DataSourceOptions): PartnerRe
         partner: new SupabasePartnerRepository(options.client),
         listing: new SupabaseListingRepository(options.client),
         membership: new SupabaseMembershipRepository(options.client),
+        counter: new SupabaseCounterRepository(options.client),
       };
     case 'fixtures': {
       const { world, now } = options;
@@ -26,6 +29,7 @@ export function createPartnerRepositories(options: DataSourceOptions): PartnerRe
         partner: new FixturePartnerRepository({ world, now }),
         listing: new FixtureListingRepository({ world, now }),
         membership: new FixtureMembershipRepository({ world, now }),
+        counter: new FixtureCounterRepository({ world, now }),
       };
     }
   }

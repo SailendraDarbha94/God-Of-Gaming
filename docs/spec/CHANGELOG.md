@@ -2,6 +2,18 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-26 — Iteration 2, M3: the booking code, and the counter in the shared packages
+
+The second of M3's parts: both apps read the same code off a booking, and the partner app has everything the board needs to show, on a stack and on sample data.
+
+- `packages/domain` — `PartnerBooking`, `BlockKind`, `bookingCode`, `openingDayOf`, `boardRange` and `isUnacknowledged`; `hasLapsed` and `effectiveStatus` move here from the player app, as the plan had them. `COUNTER_RULES` and `OPERATOR_RULES` hold the numbers M3 uses.
+- `packages/data` — `CounterRepository` over the four functions and over the fixture world, held together by the contract suite; the world's bookings keep what only the cafe sees; the sample board at Pixel Den (`08-sample-data.md`).
+- `apps/player` — the booking code on the booking screen and on every card of "My bookings".
+- `docs/spec/02-domain-model.md`, `04-packages.md`, `06-player-app.md`, `08-sample-data.md` — the same.
+- Differs from the plan (`iteration-2/04-packages.md`): `counterActions` waits for M4, when a booking has more than one action; until then `isUnacknowledged` answers the only question. `BlockKind` comes now and not with M4, because the board has to read blocks before it can make them.
+- Evidence (26 December): the contract suites pass on fixtures and, all five files, against the pinned CLI's stack; the row in the mapper's test was recorded there.
+- Not done: the player app's screens were not run, on a phone or a simulator.
+
 ## 2026-12-26 — Iteration 2, M3: what the counter reads, in the database
 
 The first of M3's parts: a cafe can read its own bookings and say it has seen them, and the founder sees the ones nobody has.
@@ -10,8 +22,8 @@ The first of M3's parts: a cafe can read its own bookings and say it has seen th
 - `supabase/tests/009_counter.sql`, `001_schema.sql` — the four functions, and their grants.
 - `packages/data/src/database.types.ts` — regenerated.
 - `docs/spec/03-database.md` — the functions and the test file.
-- Decided here: no list of ids at all is refused like a list that is too long, and so is a range with an open end, instead of quietly answering nothing.
-- Evidence (26 December, with the pinned CLI's stack in Docker): all ten pgTAP files pass, 624 tests, and fifteen deliberate breakages of the new functions each fail `009_counter.sql`.
+- Decided here: no list of ids at all is refused like a list that is too long, and so is a range with an open end, instead of quietly answering nothing. A booking whose player has no number answers `GG007`, because a deleted account (M7) leaves its bookings without a user.
+- Evidence (26 December, with the pinned CLI's stack in Docker): all ten pgTAP files pass, 625 tests, and fifteen deliberate breakages of the new functions each fail `009_counter.sql`.
 
 ## 2026-12-25 — Iteration 2, M2: team, preview and publishing in the partner app
 

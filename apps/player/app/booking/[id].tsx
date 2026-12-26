@@ -1,4 +1,4 @@
-import { canTransition } from '@gog/domain';
+import { bookingCode, canTransition, effectiveStatus, hasLapsed } from '@gog/domain';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -19,7 +19,7 @@ import {
   bookingErrorMessage,
   rateChangedNotice,
 } from '../../src/features/booking/copy';
-import { effectiveStatus, hasLapsed, hasStarted } from '../../src/features/booking/history';
+import { hasStarted } from '../../src/features/booking/history';
 import { BookingIdParams } from '../../src/features/booking/params';
 import { useBooking, useCancel, useConfirm } from '../../src/features/booking/queries';
 import { StatusBadge } from '../../src/features/booking/StatusBadge';
@@ -173,7 +173,7 @@ export default function BookingScreen() {
         <View style={styles.message}>
           <Notice
             tone="success"
-            message="You are booked. Show this screen at the counter and pay there."
+            message="You are booked. Show your booking code at the counter and pay there."
           />
         </View>
       ) : null}
@@ -188,6 +188,7 @@ export default function BookingScreen() {
       ) : null}
 
       <BookingSummary
+        code={bookingCode(booking.id)}
         cafeName={booking.cafe.name}
         tierName={booking.tier.name}
         kind={booking.tier.kind}

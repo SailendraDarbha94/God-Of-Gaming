@@ -1,12 +1,15 @@
 import {
   addDays,
+  addMinutes,
   instantToIst,
   istToInstant,
   PARTNER_TERMS_VERSION,
+  type Booking,
   type CafeDetailsInput,
   type CafeStatus,
   type IsoInstant,
   type OpeningHours,
+  type PartnerBooking,
   type PartnerCafe,
   type PartnerErrorCode,
   type PartnerRole,
@@ -48,6 +51,7 @@ const PIXEL_DEN_ID = fixtureId(301);
 const LEVEL_UP_ID = fixtureId(307);
 const UNKNOWN_ID = fixtureId(999);
 const STANDARD_PC_ID = fixtureId(371);
+const PS5_LOUNGE_ID = fixtureId(313);
 
 /** A test number nobody signs in with (spec 08). */
 const INVITED_PHONE = '+919999800021';
@@ -641,6 +645,176 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
           await expect(
             membership.setMemberRole(LEVEL_UP_ID, userId, 'staff'),
           ).rejects.toMatchObject({ code: 'last_owner' });
+        }
+      });
+    });
+
+    describe('counter', () => {
+      /** Pixel Den's PS5 Lounge eight days ahead at 13:00 IST, where no other suite books. */
+      const book = async (): Promise<Booking> => {
+        const day = addDays(instantToIst(personas.now()).day, 8);
+        const { booking } = personas.stranger;
+        const held = await booking.createHold({
+          cafeId: PIXEL_DEN_ID,
+          tierId: PS5_LOUNGE_ID,
+          startsAt: istToInstant(day, 13 * 60),
+          durationMinutes: 60,
+          seatCount: 2,
+        });
+        return booking.confirm(held.id);
+      };
+      const around = ({ startsAt, endsAt }: Booking) => ({ from: startsAt, to: endsAt });
+      const find = (bookings: PartnerBooking[], id: Uuid) =>
+        bookings.find((booking) => booking.id === id);
+
+      it('shows a booking to the cafe by its code, without the player, until it is seen', async () => {
+        const { operator, owner, staff, stranger } = personas;
+        const booked = await book();
+        try {
+          const counter = staff.partner.counter;
+          const seen = must(
+            find(await counter.listBookings(PIXEL_DEN_ID, around(booked)), booked.id),
+          );
+          expect(seen).toEqual({
+            id: booked.id,
+            code: booked.id.slice(-6).toUpperCase(),
+            cafe: { id: PIXEL_DEN_ID, name: 'Pixel Den' },
+            tier: { id: PS5_LOUNGE_ID, name: 'PS5 Lounge', kind: 'ps5' },
+            source: 'app',
+            blockKind: null,
+            note: null,
+            status: 'confirmed',
+            startsAt: booked.startsAt,
+            endsAt: booked.endsAt,
+            seatCount: 2,
+            hourlyRatePaise: 15000,
+            totalPaise: 30000,
+            holdExpiresAt: null,
+            createdAt: booked.createdAt,
+            acknowledgedAt: null,
+            checkedInAt: null,
+            closedAt: null,
+            cancelReason: null,
+            noShowGraceMinutes: 15,
+            seats: booked.seats.map((seat) => ({
+              ...seat,
+              startsAt: booked.startsAt,
+              endsAt: booked.endsAt,
+            })),
+          });
+
+          // Two hours of today do not reach it, and it is listed all the same.
+          const now = personas.now();
+          const today = { from: now, to: addMinutes(now, 120) };
+          expect(find(await counter.listBookings(PIXEL_DEN_ID, today), booked.id)).toEqual(seen);
+          expect(find(await operator.partner.counter.listUnacknowledged(0), booked.id)).toEqual(
+            seen,
+          );
+
+          expect(await counter.acknowledge(PIXEL_DEN_ID, [booked.id, UNKNOWN_ID])).toBe(1);
+          expect(await counter.acknowledge(PIXEL_DEN_ID, [booked.id])).toBe(0);
+          expect(find(await counter.listBookings(PIXEL_DEN_ID, today), booked.id)).toBeUndefined();
+          expect(
+            find(await operator.partner.counter.listUnacknowledged(0), booked.id),
+          ).toBeUndefined();
+          const after = must(
+            find(await owner.partner.counter.listBookings(PIXEL_DEN_ID, around(booked)), booked.id),
+          );
+          expect(after).toEqual({ ...seen, acknowledgedAt: after.acknowledgedAt });
+          expect(after.acknowledgedAt).not.toBeNull();
+
+          // The cafe's own people have it on the board, and nowhere among their own bookings.
+          expect((await owner.booking.listMine()).map((booking) => booking.id)).not.toContain(
+            booked.id,
+          );
+        } finally {
+          await stranger.booking.cancel(booked.id);
+        }
+      });
+
+      it('shows that the player cancelled, and when', async () => {
+        const booked = await book();
+        await personas.stranger.booking.cancel(booked.id);
+        const { counter } = personas.staff.partner;
+        const cancelled = must(
+          find(await counter.listBookings(PIXEL_DEN_ID, around(booked)), booked.id),
+        );
+        expect(cancelled).toMatchObject({ status: 'cancelled', cancelReason: null });
+        expect(cancelled.closedAt).not.toBeNull();
+        expect(cancelled.seats.every((seat) => seat.releasedAt !== null)).toBe(true);
+        expect(
+          find(await personas.operator.partner.counter.listUnacknowledged(0), booked.id),
+        ).toBeUndefined();
+      });
+
+      it("gives the booker's number to an operator only", async () => {
+        const { operator, owner, staff, stranger } = personas;
+        const booked = await book();
+        try {
+          expect(await operator.partner.counter.bookerPhone(booked.id)).toBe(
+            stranger.phone.slice(1),
+          );
+          for (const { partner } of [owner, staff, stranger]) {
+            await expect(partner.counter.bookerPhone(booked.id)).rejects.toMatchObject({
+              code: 'forbidden',
+            });
+          }
+          await expect(operator.partner.counter.bookerPhone(UNKNOWN_ID)).rejects.toMatchObject({
+            code: 'not_found',
+          });
+        } finally {
+          await stranger.booking.cancel(booked.id);
+        }
+      });
+
+      it('keeps the board to the people of the cafe and the founder', async () => {
+        const { operator, owner, staff, stranger } = personas;
+        const from = personas.now();
+        const range = { from, to: addMinutes(from, 60) };
+        for (const { partner } of [operator, owner, staff]) {
+          await expect(partner.counter.listBookings(PIXEL_DEN_ID, range)).resolves.toBeInstanceOf(
+            Array,
+          );
+        }
+        await expect(
+          stranger.partner.counter.listBookings(PIXEL_DEN_ID, range),
+        ).rejects.toMatchObject({ name: 'PartnerError', code: 'not_found' });
+        await expect(staff.partner.counter.listBookings(LEVEL_UP_ID, range)).rejects.toMatchObject({
+          code: 'not_found',
+        });
+        await expect(stranger.partner.counter.acknowledge(PIXEL_DEN_ID, [])).rejects.toMatchObject({
+          code: 'not_found',
+        });
+        // The founder looks on; only the cafe's own people can say they have seen a booking.
+        await expect(operator.partner.counter.acknowledge(PIXEL_DEN_ID, [])).rejects.toMatchObject({
+          code: 'forbidden',
+        });
+        await expect(owner.partner.counter.listUnacknowledged(10)).rejects.toMatchObject({
+          code: 'forbidden',
+        });
+      });
+
+      it('refuses more than one read or one call may ask for', async () => {
+        const { operator, staff } = personas;
+        const from = personas.now();
+        const days = (count: number) => ({ from, to: addMinutes(from, count * 24 * 60) });
+        const { counter } = staff.partner;
+        await expect(counter.listBookings(PIXEL_DEN_ID, days(8))).resolves.toBeInstanceOf(Array);
+        for (const range of [days(9), days(0), days(-1)]) {
+          await expect(counter.listBookings(PIXEL_DEN_ID, range)).rejects.toMatchObject({
+            code: 'invalid_input',
+          });
+        }
+        await expect(
+          counter.acknowledge(
+            PIXEL_DEN_ID,
+            Array.from({ length: 101 }, () => UNKNOWN_ID),
+          ),
+        ).rejects.toMatchObject({ code: 'invalid_input' });
+        for (const minutes of [-1, 1441]) {
+          await expect(operator.partner.counter.listUnacknowledged(minutes)).rejects.toMatchObject({
+            code: 'invalid_input',
+          });
         }
       });
     });

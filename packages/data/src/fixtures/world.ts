@@ -1,16 +1,17 @@
 import {
   CAFE_BOOKING_RULES,
   istToInstant,
+  isUnacknowledged,
   PartnerCafe,
   PartnerError,
   type Area,
-  type Booking,
   type BookingSeat,
   type Cafe,
   type CafeClosure,
   type CafeMemberRole,
   type IsoInstant,
   type PartnerArea,
+  type PartnerBooking,
   type PartnerCafeSummary,
   type PartnerRole,
   type PartnerTier,
@@ -24,18 +25,15 @@ import type { AuthSession } from '../auth/gateway';
 import { byName } from '../by-name';
 import { systemClock, type Clock } from '../clock';
 import { bengaluru, fixtureId } from './bengaluru';
+import { sampleBookings } from './sample-bookings';
 import { FixtureSessionStore, sharedFixtureSession, type SessionReader } from './session-store';
+import { toPartnerBooking, type StoredBooking } from './stored-booking';
 
 /**
  * A cafe as the database stores it. The caller's role and what `partner_cafe` derives (the counter
  * test, closures, terms) are added when it is read.
  */
 export type FixtureCafe = Omit<PartnerCafe, 'role' | 'counterTestedAt' | 'closures' | 'terms'>;
-
-export interface StoredBooking {
-  userId: Uuid;
-  booking: Booking;
-}
 
 export interface CafeMembership {
   cafeId: Uuid;
@@ -84,6 +82,8 @@ export interface FixtureWorldOptions {
   now: Clock;
   /** Who is signed in; the auth gateway made for this world writes it. */
   session?: FixtureSessionStore | undefined;
+  /** Puts the board content of spec 08 at Pixel Den, around the clock's time; off unless asked for. */
+  sampleBookings?: boolean | undefined;
 }
 
 /** What every fixture repository takes. A test gives each persona its own `session` over one world. */
@@ -130,6 +130,11 @@ export class FixtureWorld {
   constructor(options: FixtureWorldOptions) {
     this.now = options.now;
     this.session = options.session ?? new FixtureSessionStore();
+    if (options.sampleBookings === true) {
+      for (const stored of sampleBookings(this.cafe(PIXEL_DEN_ID), this.now())) {
+        this.bookings.set(stored.booking.id, stored);
+      }
+    }
   }
 
   /** Deterministic ids: the first booking is `…-000000900001`, the first new cafe `…-000000a00001`. */
@@ -287,14 +292,20 @@ export class FixtureWorld {
     return accepted.at(-1) ?? null;
   }
 
-  /** Confirmed app bookings that have not ended; no operation of this world acknowledges one yet. */
+  /** Every booking as its cafe sees it, by start and then by when it was made. */
+  partnerBookings(): PartnerBooking[] {
+    return [...this.bookings.values()]
+      .map(toPartnerBooking)
+      .sort(
+        (a, b) =>
+          Date.parse(a.startsAt) - Date.parse(b.startsAt) ||
+          Date.parse(a.createdAt) - Date.parse(b.createdAt),
+      );
+  }
+
   private unacknowledgedCount(cafeId: Uuid, now: IsoInstant): number {
-    return [...this.bookings.values()].filter(
-      ({ booking }) =>
-        booking.cafe.id === cafeId &&
-        booking.source === 'app' &&
-        booking.status === 'confirmed' &&
-        Date.parse(booking.endsAt) > Date.parse(now),
+    return this.partnerBookings().filter(
+      (booking) => booking.cafe.id === cafeId && isUnacknowledged(booking, now),
     ).length;
   }
 }
@@ -310,7 +321,11 @@ let shared: FixtureWorld | null = null;
  * one per process, so one per browser tab in the partner app (ADR 0013).
  */
 export function sharedFixtureWorld(): FixtureWorld {
-  shared ??= createFixtureWorld({ now: systemClock, session: sharedFixtureSession });
+  shared ??= createFixtureWorld({
+    now: systemClock,
+    session: sharedFixtureSession,
+    sampleBookings: true,
+  });
   return shared;
 }
 

@@ -5,8 +5,10 @@ import type {
   CafeMemberRole,
   CafeStatus,
   InviteInput,
+  IsoInstant,
   NewCafeInput,
   OpeningHours,
+  PartnerBooking,
   PartnerCafe,
   PartnerCafeSummary,
   Slug,
@@ -85,8 +87,33 @@ export interface MembershipRepository {
   setMemberRole(cafeId: Uuid, userId: Uuid, role: CafeMemberRole): Promise<void>;
 }
 
+/**
+ * The counter's bookings, and what the founder sees across every cafe. No booking here says who the
+ * player is (ADR 0017).
+ */
+export interface CounterRepository {
+  /**
+   * The cafe's bookings and blocks that overlap `[from, to)`, eight days at most, whatever their status;
+   * and every unacknowledged confirmed app booking that has not ended, however far ahead. By start.
+   */
+  listBookings(
+    cafeId: Uuid,
+    range: { from: IsoInstant; to: IsoInstant },
+  ): Promise<PartnerBooking[]>;
+  /** Owners and staff: marks app bookings as seen and answers how many were not before. */
+  acknowledge(cafeId: Uuid, bookingIds: Uuid[]): Promise<number>;
+  /** Operators: the unacknowledged bookings of every cafe made at least that long ago, soonest first. */
+  listUnacknowledged(olderThanMinutes: number): Promise<PartnerBooking[]>;
+  /**
+   * Operators: the booker's number as digits, and a record that it was looked up. `invalid_state` for a
+   * counter block and from a day after the booking ended.
+   */
+  bookerPhone(bookingId: Uuid): Promise<string>;
+}
+
 export interface PartnerRepositories {
   partner: PartnerRepository;
   listing: ListingRepository;
   membership: MembershipRepository;
+  counter: CounterRepository;
 }

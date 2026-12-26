@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   BOOKING_RULES,
   CAFE_BOOKING_RULES,
+  COUNTER_RULES,
   DEFAULT_CITY_SLUG,
   INVITE_RULES,
   IST_OFFSET_MINUTES,
   LISTING_RULES,
+  OPERATOR_RULES,
   PARTNER_TERMS_VERSION,
 } from './constants';
 import { Slug } from './scalars';
@@ -88,6 +90,16 @@ describe('constants', () => {
 
   it('pins the life of an invite, the default of cafe_invites.expires_at', () => {
     expect(INVITE_RULES).toEqual({ expiryDays: 14 });
+  });
+
+  // `partner_bookings`, `acknowledge_bookings`, `operator_unacknowledged_bookings` and
+  // `operator_booker_phone`; pgTAP 009 tries the same edges.
+  it('pins the rules shared with the counter and operator functions', () => {
+    expect(COUNTER_RULES).toEqual({ boardMaxDays: 8, acknowledgeMaxIds: 100 });
+    expect(OPERATOR_RULES).toEqual({
+      bookerPhoneWindowHours: 24,
+      unacknowledgedDefaultMinutes: 10,
+    });
   });
 
   it('names the partner terms by date, as the check on terms_version asks', () => {

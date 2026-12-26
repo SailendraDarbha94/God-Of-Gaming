@@ -1,7 +1,7 @@
 import type { Booking } from '@gog/domain';
 import { describe, expect, it } from 'vitest';
 
-import { effectiveStatus, hasLapsed, isCancellable, splitBookings } from './history';
+import { isCancellable, splitBookings } from './history';
 
 function booking(overrides: Partial<Booking> = {}): Booking {
   return {
@@ -31,24 +31,6 @@ const LIVE_HOLD = booking({
   id: '00000000-0000-4000-8000-000000900002',
   status: 'held',
   holdExpiresAt: '2026-11-13T07:10:00Z',
-});
-
-describe('hasLapsed and effectiveStatus', () => {
-  it('reads a hold as expired once its timer has run out, before the server sweeps it', () => {
-    expect(hasLapsed(LIVE_HOLD, '2026-11-13T07:09:59Z')).toBe(false);
-    expect(effectiveStatus(LIVE_HOLD, '2026-11-13T07:09:59Z')).toBe('held');
-    expect(hasLapsed(LIVE_HOLD, '2026-11-13T07:10:00Z')).toBe(true);
-    expect(effectiveStatus(LIVE_HOLD, '2026-11-13T07:10:00Z')).toBe('expired');
-  });
-
-  it('leaves every other status alone', () => {
-    const confirmed = booking();
-    expect(hasLapsed(confirmed, '2026-11-20T00:00:00Z')).toBe(false);
-    expect(effectiveStatus(confirmed, '2026-11-20T00:00:00Z')).toBe('confirmed');
-    expect(effectiveStatus(booking({ status: 'cancelled' }), '2026-11-13T07:00:00Z')).toBe(
-      'cancelled',
-    );
-  });
 });
 
 describe('isCancellable', () => {

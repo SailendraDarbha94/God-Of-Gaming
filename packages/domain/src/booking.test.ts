@@ -3,10 +3,13 @@ import {
   AvailabilityRequest,
   AvailabilitySlot,
   Booking,
+  bookingCode,
   BookingRequest,
   BookingSeat,
   canTransition,
   effectiveLeadMinutes,
+  effectiveStatus,
+  hasLapsed,
   holdExpiresAt,
   quote,
   validateBookingRequest,
@@ -285,6 +288,31 @@ describe('holdExpiresAt', () => {
 
   it('keeps the sub-minute part of now', () => {
     expect(holdExpiresAt('2026-11-04T10:00:42.250Z')).toBe('2026-11-04T10:10:42.250Z');
+  });
+});
+
+describe('hasLapsed and effectiveStatus', () => {
+  const hold = { status: 'held', holdExpiresAt: '2026-11-13T07:10:00Z' } as const;
+
+  it('reads a hold as expired once its timer has run out, before the server sweeps it', () => {
+    expect(hasLapsed(hold, '2026-11-13T07:09:59Z')).toBe(false);
+    expect(effectiveStatus(hold, '2026-11-13T07:09:59Z')).toBe('held');
+    expect(hasLapsed(hold, '2026-11-13T07:10:00Z')).toBe(true);
+    expect(effectiveStatus(hold, '2026-11-13T07:10:00Z')).toBe('expired');
+  });
+
+  it('leaves every other status alone', () => {
+    for (const status of BookingStatus.exclude(['held']).options) {
+      expect(hasLapsed({ ...hold, status }, '2026-11-20T00:00:00Z')).toBe(false);
+      expect(effectiveStatus({ ...hold, status }, '2026-11-20T00:00:00Z')).toBe(status);
+    }
+  });
+});
+
+describe('bookingCode', () => {
+  it('is the last six characters of the id, in capitals', () => {
+    expect(bookingCode('00000000-0000-4000-8000-0000009000a1')).toBe('9000A1');
+    expect(bookingCode(BOOKING_ID)).toBe('2A3B4C');
   });
 });
 

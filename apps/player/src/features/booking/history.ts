@@ -1,31 +1,10 @@
-import { canTransition, type Booking, type BookingStatus, type IsoInstant } from '@gog/domain';
+import { canTransition, effectiveStatus, type Booking, type IsoInstant } from '@gog/domain';
 
 export interface BookingHistory {
   /** Held or confirmed sessions that have not ended, soonest first. */
   upcoming: Booking[];
   /** Everything else, newest first (the order `listMine` returns). */
   past: Booking[];
-}
-
-/**
- * A hold whose timer has run out at `now`. On Supabase the row still reads `held` until the sweeper
- * or the next hold on that tier expires it (spec 03), so the screens derive this themselves.
- */
-export function hasLapsed(booking: Booking, now: IsoInstant): boolean {
-  return (
-    booking.status === 'held' &&
-    booking.holdExpiresAt !== null &&
-    Date.parse(booking.holdExpiresAt) <= Date.parse(now)
-  );
-}
-
-/**
- * What a booking reads as on screen: the server's status, except that a lapsed hold reads `expired`
- * ahead of the sweep. A display hint: the hold screen gates Confirm and Release on `booking.status`,
- * the server's verdict, never on this.
- */
-export function effectiveStatus(booking: Booking, now: IsoInstant): BookingStatus {
-  return hasLapsed(booking, now) ? 'expired' : booking.status;
 }
 
 /**

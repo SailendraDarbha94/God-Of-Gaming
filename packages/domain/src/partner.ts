@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { CafeImage, OpeningHours } from './entities';
-import { CafeMemberRole, CafeStatus, PartnerRole, StationKind } from './enums';
+import {
+  BlockKind,
+  BookingSource,
+  BookingStatus,
+  CafeMemberRole,
+  CafeStatus,
+  PartnerRole,
+  StationKind,
+} from './enums';
 import { IsoInstant, Paise, Slug, Uuid } from './scalars';
 
 /**
@@ -121,3 +129,49 @@ export const CafeInvite = z.object({
   expiresAt: IsoInstant,
 });
 export type CafeInvite = z.infer<typeof CafeInvite>;
+
+export const PartnerBookingSeat = z.object({
+  stationId: Uuid,
+  stationLabel: z.string(),
+  startsAt: IsoInstant,
+  endsAt: IsoInstant,
+  /** Set once the seat no longer keeps its station. */
+  releasedAt: IsoInstant.nullable(),
+});
+export type PartnerBookingSeat = z.infer<typeof PartnerBookingSeat>;
+
+/**
+ * An app booking or a counter block (`source`) as the cafe sees it. Nothing here says who the player is;
+ * `code` is how the desk and the player know they mean the same booking (ADR 0017).
+ */
+export const PartnerBooking = z.object({
+  id: Uuid,
+  /** `bookingCode(id)`. */
+  code: z.string(),
+  cafe: z.object({ id: Uuid, name: z.string() }),
+  tier: z.object({ id: Uuid, name: z.string(), kind: StationKind }),
+  source: BookingSource,
+  /** Null on an app booking. */
+  blockKind: BlockKind.nullable(),
+  /** A counter block's; never a phone number. */
+  note: z.string().nullable(),
+  status: BookingStatus,
+  startsAt: IsoInstant,
+  endsAt: IsoInstant,
+  seatCount: z.number().int(),
+  /** Both amounts are 0 on a counter block, which the app sells nothing of. */
+  hourlyRatePaise: Paise,
+  totalPaise: Paise,
+  holdExpiresAt: IsoInstant.nullable(),
+  createdAt: IsoInstant,
+  acknowledgedAt: IsoInstant.nullable(),
+  checkedInAt: IsoInstant.nullable(),
+  /** When it became cancelled, a no-show or completed. */
+  closedAt: IsoInstant.nullable(),
+  /** The cafe's reason for cancelling; null when the player cancelled. */
+  cancelReason: z.string().nullable(),
+  /** The cafe's grace period when the booking was made; null on a counter block. */
+  noShowGraceMinutes: z.number().int().nullable(),
+  seats: z.array(PartnerBookingSeat),
+});
+export type PartnerBooking = z.infer<typeof PartnerBooking>;

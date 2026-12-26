@@ -198,6 +198,41 @@ export function holdExpiresAt(
   return addMinutes(now, minutes);
 }
 
+/**
+ * A hold whose timer has run out at `now`. In the database the row still reads `held` until the sweeper
+ * or the next hold on that tier expires it (spec 03), so the screens derive this themselves.
+ */
+export function hasLapsed(
+  booking: Pick<Booking, 'status' | 'holdExpiresAt'>,
+  now: IsoInstant,
+): boolean {
+  return (
+    booking.status === 'held' &&
+    booking.holdExpiresAt !== null &&
+    Date.parse(booking.holdExpiresAt) <= Date.parse(now)
+  );
+}
+
+/**
+ * What a booking reads as on screen: the server's status, except that a lapsed hold reads `expired`
+ * ahead of the sweep. A display hint: whether a hold can still be confirmed is the server's verdict.
+ */
+export function effectiveStatus(
+  booking: Pick<Booking, 'status' | 'holdExpiresAt'>,
+  now: IsoInstant,
+): BookingStatus {
+  return hasLapsed(booking, now) ? 'expired' : booking.status;
+}
+
+/**
+ * What a player shows at the desk and staff search for: the last six hexadecimal characters of the id,
+ * in capitals. The last and not the first, because sample ids share a prefix. Two bookings can share a
+ * code, though hardly within one cafe's week, so a search shows every match.
+ */
+export function bookingCode(id: Uuid): string {
+  return id.slice(-6).toUpperCase();
+}
+
 /** held → confirmed | cancelled | expired; confirmed → cancelled | completed | no_show. */
 export function canTransition(from: BookingStatus, to: BookingStatus): boolean {
   switch (from) {

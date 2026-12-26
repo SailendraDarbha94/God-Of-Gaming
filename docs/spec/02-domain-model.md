@@ -22,11 +22,12 @@ StationKind = 'pc' | 'ps5' | 'xbox' | 'switch' | 'vr' | 'sim_racing' | 'other';
 CafeStatus = 'draft' | 'live' | 'paused';
 BookingStatus = 'held' | 'confirmed' | 'cancelled' | 'expired' | 'completed' | 'no_show';
 BookingSource = 'app' | 'counter';
+BlockKind = 'walk_in' | 'phone' | 'other_app' | 'maintenance' | 'event' | 'other'; // mirrors booking_block_kind
 CafeMemberRole = 'owner' | 'staff'; // mirrors cafe_member_role
 PartnerRole = 'owner' | 'staff' | 'operator'; // what cafe_role() returns
 ```
 
-Export both the Zod enum and a `STATION_KIND_LABELS: Record<StationKind, string>` ("PC", "PlayStation 5", "Xbox", "Nintendo Switch", "VR", "Sim racing", "Other").
+Export both the Zod enum and a `STATION_KIND_LABELS: Record<StationKind, string>` ("PC", "PlayStation 5", "Xbox", "Nintendo Switch", "VR", "Sim racing", "Other"). `BLOCK_KIND_LABELS` does the same for the kinds of counter block ("Walk-in", "Phone or WhatsApp", "Another app", "Maintenance", "Private event", "Other").
 
 Amenities stay free text (`Cafe.amenities: string[]`, `text[]` in SQL, edited in the dashboard), so their labels are a lookup, not an enum: `AMENITY_LABELS: Readonly<Record<string, string>>` holds the nine spec 08 slugs with one copy for both apps (`ac` "Air conditioning", `parking` "Parking", `food` "Food", `cafe` "Cafe", `private-room` "Private room", `streaming-setup` "Streaming setup", `tournament-ready` "Tournament ready", `wheelchair-access` "Wheelchair access", `late-night` "Open late"), and `amenityLabel(slug)` returns the known label or the dehyphenated, capitalised slug (`rooftop-seating` → "Rooftop seating").
 
@@ -95,9 +96,19 @@ PartnerCafeSummary { id: Uuid; slug: Slug; name: string; status: CafeStatus; are
 CafeMember         { userId: Uuid; role: CafeMemberRole; displayName: string | null; phoneLast4: string;
                      joinedAt: IsoInstant; isSelf: boolean }
 CafeInvite         { id: Uuid; phone: string; role: CafeMemberRole; invitedAt: IsoInstant; expiresAt: IsoInstant }
+PartnerBookingSeat { stationId: Uuid; stationLabel: string; startsAt: IsoInstant; endsAt: IsoInstant;
+                     releasedAt: IsoInstant | null }
+PartnerBooking     { id: Uuid; code: string; cafe: { id: Uuid; name: string };
+                     tier: { id: Uuid; name: string; kind: StationKind }; source: BookingSource;
+                     blockKind: BlockKind | null; note: string | null; status: BookingStatus;
+                     startsAt: IsoInstant; endsAt: IsoInstant; seatCount: number; hourlyRatePaise: Paise;
+                     totalPaise: Paise; holdExpiresAt: IsoInstant | null; createdAt: IsoInstant;
+                     acknowledgedAt: IsoInstant | null; checkedInAt: IsoInstant | null; closedAt: IsoInstant | null;
+                     cancelReason: string | null; noShowGraceMinutes: number | null /* the booking's copy */;
+                     seats: PartnerBookingSeat[] }
 ```
 
-A `PartnerTier` lists every station, inactive and unpledged ones included; the public `StationTier` only counts active ones. `CafeInvite.phone` is stored digits, like `Profile.phone`.
+A `PartnerTier` lists every station, inactive and unpledged ones included; the public `StationTier` only counts active ones. `CafeInvite.phone` is stored digits, like `Profile.phone`. `PartnerBooking` is an app booking or a counter block, `code` is `bookingCode(id)`, and nothing in it says who the player is (ADR 0017); a block has no price.
 
 What they send (`partner-inputs.ts`):
 
@@ -194,6 +205,8 @@ CAFE_BOOKING_RULES = {
   graceMaxMinutes: 60,
   graceDefaultMinutes: 15,
 };
+COUNTER_RULES = { boardMaxDays: 8, acknowledgeMaxIds: 100 };
+OPERATOR_RULES = { bookerPhoneWindowHours: 24, unacknowledgedDefaultMinutes: 10 };
 INVITE_RULES = { expiryDays: 14 };
 PARTNER_TERMS_VERSION = '2026-11-17-draft';
 ```
@@ -226,6 +239,8 @@ Booking rules:
 - `effectiveLeadMinutes(cafe): Minutes` — the notice a start at this cafe needs: `max(BOOKING_RULES.minLeadMinutes, cafe.appNoticeMinutes)`, as in `create_booking`.
 - `quote({ hourlyRatePaise, durationMinutes, seatCount }): { perSeatPaise: Paise; totalPaise: Paise }` — `perSeat = Math.round(rate × minutes / 60)`, `total = perSeat × seats`. `Math.round` rounds halves up, which equals SQL `round(numeric)` (ties away from zero) for non-negative values; the test pins odd-paise rates: 8025 paise, 30 min, 1 seat → 4013; 8025, 90 min, 3 seats → 36114 (12037.5 → 12038 × 3).
 - `holdExpiresAt(now: IsoInstant, minutes = BOOKING_RULES.holdMinutes): IsoInstant`
+- `hasLapsed(booking, now): boolean` — a hold whose timer has run out, which the database still calls `held` until something sweeps it; `effectiveStatus(booking, now): BookingStatus` reads it as `expired`. For display: whether a hold can still be confirmed is the server's verdict.
+- `bookingCode(id: Uuid): string` — the last six hexadecimal characters of the id, in capitals (`…-0000009000a1` → `9000A1`): what the player shows at the desk and staff search for. The last six, because sample ids share a prefix. Not unique across all bookings, though hardly ever repeated within one cafe's week, so a search shows every match.
 - `canTransition(from: BookingStatus, to: BookingStatus): boolean` — held → confirmed | cancelled | expired; confirmed → cancelled | completed | no_show; everything else false.
 
 Listing rules (iteration 2):
@@ -233,6 +248,12 @@ Listing rules (iteration 2):
 - `validateNewCafe`, `validateCafeDetails`, `validateTier`, `validateStation`, `validateStationLabels` (the labels of `add_stations`), `validateInvite` and `validateHours`, each `(input: unknown): Result<X, FieldIssue[]>` — what the partner functions refuse with `GG011`, caught before the call. `FieldIssue = { path: string; code: FieldIssueCode; message: string }` with `FieldIssueCode = 'invalid_shape' | 'missing' | 'too_short' | 'too_long' | 'out_of_range' | 'invalid_format' | 'duplicate' | 'not_on_grid'`. As above, a shape failure is returned alone and otherwise every failed rule at once; here `message` is fit to show beside the field. The value is what will be stored: text without the spaces around it, and null for an optional field left blank. A number may be `NaN`, a field left empty, which is `missing`. Lengths count characters as Postgres does, so an emoji is one.
 - `publishChecklist(cafe): PublishRequirement[]` — what still keeps the cafe from being listed, by the names `GG014` uses and in its order: `'owner_terms' | 'hours' | 'stations' | 'live_city' | 'not_suspended'`; empty when it is ready.
 - `previewCafe(cafe: PartnerCafe, games: Game[]): Cafe` — the cafe as the website and the player app would show it once listed; game ids missing from `games` are dropped.
+
+Counter (iteration 2, M3):
+
+- `openingDayOf(hours: OpeningHours[], instant: IsoInstant): LocalDate` — the day the cafe opened for that instant: the previous one while its overnight window is still open.
+- `boardRange(hours: OpeningHours[], now: IsoInstant): { from: IsoInstant; to: IsoInstant }` — from the opening of the opening day of `now` (IST midnight on a day the cafe is closed) to eight days later, the most `partner_bookings` accepts: today and the next seven.
+- `isUnacknowledged(booking, now): boolean` — a confirmed app booking that nobody at the cafe has marked as seen and that has not ended, the condition of `unacknowledged_count` and of the operator's list.
 
 Money and text:
 

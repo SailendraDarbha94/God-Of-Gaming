@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   AMENITY_LABELS,
   amenityLabel,
+  BLOCK_KIND_LABELS,
+  BlockKind,
   BookingSource,
   BookingStatus,
   CafeMemberRole,
@@ -46,6 +48,20 @@ describe('enums', () => {
   it('BookingSource is app or counter', () => {
     expect(BookingSource.options).toEqual(['app', 'counter']);
     expect(BookingSource.safeParse('web').success).toBe(false);
+  });
+});
+
+describe('BlockKind', () => {
+  it('mirrors booking_block_kind, with one label per kind', () => {
+    expect(BlockKind.options).toEqual([
+      'walk_in',
+      'phone',
+      'other_app',
+      'maintenance',
+      'event',
+      'other',
+    ]);
+    expect(Object.keys(BLOCK_KIND_LABELS)).toEqual(BlockKind.options);
   });
 });
 
