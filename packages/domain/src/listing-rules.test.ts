@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Cafe, type Game } from './entities';
-import { previewCafe, publishChecklist } from './listing-rules';
+import {
+  appBookingsChecklist,
+  approvalChecklist,
+  previewCafe,
+  publishChecklist,
+} from './listing-rules';
 import type { PartnerCafe, Station } from './partner';
 
 const id = (suffix: number): string =>
@@ -126,5 +131,51 @@ describe('previewCafe', () => {
       expect(preview).not.toHaveProperty(key);
     }
     expect(preview.tiers[0]).not.toHaveProperty('stations');
+  });
+});
+
+describe('appBookingsChecklist', () => {
+  const listed: PartnerCafe = {
+    ...READY,
+    status: 'live',
+    appBookingsApprovedAt: '2026-11-20T10:00:00Z',
+  };
+
+  it('is empty for a listed, approved cafe with a pledged station in service', () => {
+    expect(appBookingsChecklist(listed)).toEqual([]);
+  });
+
+  it('lists what is missing in the order the database does', () => {
+    const cafe: PartnerCafe = {
+      ...READY,
+      status: 'paused',
+      suspendedAt: '2026-11-20T10:00:00Z',
+      tiers: READY.tiers.map((tier) => ({
+        ...tier,
+        stations: [
+          station(1, { isActive: true, isAppBookable: false }),
+          station(2, { isActive: false, isAppBookable: true }),
+        ],
+      })),
+    };
+    expect(appBookingsChecklist(cafe)).toEqual([
+      'listed',
+      'pledged_station',
+      'not_suspended',
+      'approved',
+    ]);
+  });
+
+  it('asks an operator for no approval', () => {
+    const cafe = { ...listed, appBookingsApprovedAt: null };
+    expect(appBookingsChecklist(cafe)).toEqual(['approved']);
+    expect(appBookingsChecklist({ ...cafe, role: 'operator' })).toEqual([]);
+  });
+});
+
+describe('approvalChecklist', () => {
+  it('waits for the test booking at the counter', () => {
+    expect(approvalChecklist(READY)).toEqual(['counter_test']);
+    expect(approvalChecklist({ counterTestedAt: '2026-11-20T10:00:00Z' })).toEqual([]);
   });
 });

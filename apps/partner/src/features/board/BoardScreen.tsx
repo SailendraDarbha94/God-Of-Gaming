@@ -21,7 +21,7 @@ import { cancelledByPlayer, newBookings } from './alerts';
 import { SearchResults } from './BookingCard';
 import { CodeSearch } from './CodeSearch';
 import { boardTitle, copy, pollErrorMessage } from './copy';
-import { boardDays, floorOf } from './floor';
+import { boardDays } from './floor';
 import { FloorView } from './FloorView';
 import { ListView } from './ListView';
 import { NewBookings } from './NewBookings';
@@ -181,7 +181,7 @@ function Board({ cafe }: { cafe: PartnerCafe }) {
           <div className="grid items-start gap-6 lg:grid-cols-2">
             <section className={view === 'floor' ? '' : 'max-lg:hidden'}>
               <h2 className="page-title mb-3 max-lg:sr-only">{copy.floor}</h2>
-              <FloorView tiers={floorOf(cafe, bookings, now)} />
+              <FloorView cafe={cafe} bookings={bookings} now={now} acknowledging={acknowledging} />
             </section>
             <section className={view === 'list' ? '' : 'max-lg:hidden'}>
               <h2 className="page-title mb-3 max-lg:sr-only">{copy.list}</h2>

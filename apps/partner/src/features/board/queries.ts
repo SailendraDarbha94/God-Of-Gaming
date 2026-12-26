@@ -1,7 +1,9 @@
 import {
   boardRange,
   PartnerError,
+  type CounterBlockInput,
   type IsoInstant,
+  type Minutes,
   type PartnerBooking,
   type PartnerCafe,
   type Uuid,
@@ -17,6 +19,8 @@ import {
 import { cafeKeys, useCafeWrite } from '@/features/cafes/queries';
 import { getRepositories } from '@/lib/repositories';
 
+import { rangesAhead } from './upcoming';
+
 /** How a screen that is watched all shift keeps itself up to date, in the background too. */
 export const POLLING = {
   refetchInterval: 30_000,
@@ -28,6 +32,7 @@ export const POLLING = {
 export const boardKeys = {
   // The cafe's id in second place, where `useCafeWrite` looks for what to read again.
   from: (cafeId: Uuid, from: IsoInstant) => ['board', cafeId, from] as const,
+  ahead: (cafeId: Uuid, from: IsoInstant) => ['board', cafeId, from, 'ahead'] as const,
 };
 
 /** The board's bookings: today's and the next seven days', and every one that nobody has seen yet. */
@@ -57,5 +62,60 @@ export function useBoard(cafe: PartnerCafe, now: IsoInstant): UseQueryResult<Par
 export function useAcknowledge(cafeId: Uuid): UseMutationResult<number, Error, Uuid[]> {
   return useCafeWrite(cafeId, ({ counter }, bookingIds: Uuid[]) =>
     counter.acknowledge(cafeId, bookingIds),
+  );
+}
+
+/**
+ * Everything on the cafe's stations for as far ahead as the app sells, which is more than the board
+ * shows: what is in the way of a repair or a closure can be weeks off.
+ */
+export function useBookingsAhead(
+  cafe: PartnerCafe,
+  now: IsoInstant,
+): UseQueryResult<PartnerBooking[]> {
+  const ranges = rangesAhead(cafe.hours, now);
+  return useQuery({
+    queryKey: boardKeys.ahead(cafe.id, boardRange(cafe.hours, now).from),
+    queryFn: async () => {
+      const { counter } = getRepositories();
+      const reads = await Promise.all(ranges.map((range) => counter.listBookings(cafe.id, range)));
+      // One that nobody has seen is in every read.
+      return [...new Map(reads.flat().map((booking) => [booking.id, booking])).values()].sort(
+        (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt),
+      );
+    },
+    refetchOnMount: 'always',
+  });
+}
+
+export function useCreateBlock(
+  cafeId: Uuid,
+): UseMutationResult<PartnerBooking, Error, CounterBlockInput> {
+  return useCafeWrite(cafeId, ({ counter }, block: CounterBlockInput) =>
+    counter.createBlock(block),
+  );
+}
+
+/** What the counter does with one booking or block. */
+export function useExtendBlock({
+  id,
+  cafe,
+}: PartnerBooking): UseMutationResult<PartnerBooking, Error, Minutes> {
+  return useCafeWrite(cafe.id, ({ counter }, minutes: Minutes) => counter.extendBlock(id, minutes));
+}
+
+export function useCompleteBooking({
+  id,
+  cafe,
+}: PartnerBooking): UseMutationResult<PartnerBooking, Error, void> {
+  return useCafeWrite<void, PartnerBooking>(cafe.id, ({ counter }) => counter.complete(id));
+}
+
+export function useCancelAsCafe({
+  id,
+  cafe,
+}: PartnerBooking): UseMutationResult<PartnerBooking, Error, string | null> {
+  return useCafeWrite(cafe.id, ({ counter }, reason: string | null) =>
+    counter.cancelAsCafe(id, reason),
   );
 }

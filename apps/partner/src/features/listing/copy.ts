@@ -44,7 +44,7 @@ export const copy = {
   copyToAllDays: 'Copy to all days',
   hoursOffGrid: 'Choose times on the hour or half hour. Nothing was saved.',
   hoursConflict:
-    'App bookings would fall outside these hours, so nothing was saved. Keep the old hours until those bookings are over.',
+    'App bookings would fall outside these hours, so nothing was saved. Cancel them, or keep the old hours until they are over.',
   gamesTitle: 'Games',
   gamesFilter: 'Find a game',
   noGames: 'No game matches that.',

@@ -1,6 +1,7 @@
 import {
   BOOKING_RULES,
   BookingError,
+  formatDuration,
   formatPaise,
   type Booking,
   type BookingErrorCode,
@@ -11,7 +12,7 @@ import {
   type StationRates,
 } from '@gog/domain';
 
-import { formatDuration, formatSquadRate } from '../../lib/format';
+import { formatSquadRate } from '../../lib/format';
 
 /** User-facing copy for each business failure of the booking flow (spec 06 §Errors). */
 export const BOOKING_ERROR_COPY: Readonly<Record<BookingErrorCode, string>> = {

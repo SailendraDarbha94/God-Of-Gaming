@@ -14,6 +14,7 @@ import { Checklist } from './Checklist';
 import { copy } from './copy';
 import { PublicListing } from './PublicListing';
 import { PublishControls } from './PublishControls';
+import { Suspension } from './Suspension';
 import { TermsAcceptance } from './TermsAcceptance';
 
 function Preview({ cafe }: { cafe: PartnerCafe }) {
@@ -45,6 +46,11 @@ function Preview({ cafe }: { cafe: PartnerCafe }) {
             <PublishControls cafe={cafe} isReady={missing.length === 0} />
           </Panel>
         )}
+        {cafe.role === 'operator' ? (
+          <Panel title={copy.suspensionTitle}>
+            <Suspension cafe={cafe} />
+          </Panel>
+        ) : null}
       </div>
     </div>
   );

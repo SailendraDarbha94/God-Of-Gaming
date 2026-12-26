@@ -43,9 +43,9 @@ function Stations({ cafe }: { cafe: PartnerCafe }) {
       <div className="mt-6 grid max-w-3xl gap-4">
         {cafe.tiers.map((tier) =>
           canEdit ? (
-            <TierCard key={tier.id} cafeId={cafe.id} tier={tier} tiers={cafe.tiers} />
+            <TierCard key={tier.id} cafe={cafe} tier={tier} />
           ) : (
-            <TierSummaryCard key={tier.id} tier={tier} />
+            <TierSummaryCard key={tier.id} cafe={cafe} tier={tier} />
           ),
         )}
         {canEdit ? <NewTier cafe={cafe} /> : null}

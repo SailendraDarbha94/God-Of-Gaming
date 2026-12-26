@@ -1,4 +1,9 @@
-import { PARTNER_TERMS_VERSION, type PublishRequirement, type TermsAcceptance } from '@gog/domain';
+import {
+  PARTNER_TERMS_VERSION,
+  type IsoInstant,
+  type PublishRequirement,
+  type TermsAcceptance,
+} from '@gog/domain';
 
 import { formatFullDate } from '@/lib/format';
 
@@ -42,6 +47,16 @@ export const copy = {
   listing: 'Listing…',
   hiddenUntil: 'It can be listed again once nothing is missing.',
   notReady: 'Something is still missing. Check the list above.',
+  suspensionTitle: 'Suspension',
+  suspendLead: 'Takes the cafe off the website and the app until you lift it.',
+  suspend: 'Suspend this cafe',
+  suspending: 'Suspending…',
+  liftLead:
+    'Nobody can list it or turn app bookings on. After you lift it, it stays hidden until it is listed again.',
+  lift: 'Lift the suspension',
+  lifting: 'Lifting…',
+  stillBooked: 'App bookings still to come',
+  nothingBooked: 'None.',
 } as const;
 
 /** What `publishChecklist` found missing, in words. */
@@ -70,6 +85,14 @@ export function acceptedMessage({ acceptedAt, version }: TermsAcceptance): strin
 
 export function publishQuestion(name: string): string {
   return `Publish ${name}? Players see it in the app and on the website at once, and its web address is fixed from then on.`;
+}
+
+export function suspendQuestion(name: string): string {
+  return `Suspend ${name}? It is hidden and its app bookings are turned off, and nobody there can undo either. Bookings already made stay; you see them next, to keep or cancel.`;
+}
+
+export function suspendedMessage(suspendedAt: IsoInstant): string {
+  return `Suspended on ${formatFullDate(suspendedAt)}.`;
 }
 
 export function hideQuestion(name: string): string {

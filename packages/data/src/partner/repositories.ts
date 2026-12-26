@@ -1,11 +1,15 @@
 import type {
+  AppBookingRulesInput,
   CafeDetailsInput,
   CafeInvite,
   CafeMember,
   CafeMemberRole,
   CafeStatus,
+  ClosureInput,
+  CounterBlockInput,
   InviteInput,
   IsoInstant,
+  Minutes,
   NewCafeInput,
   OpeningHours,
   PartnerBooking,
@@ -69,6 +73,31 @@ export interface ListingRepository {
    * clear, `invalid_state` for any other change.
    */
   setStatus(cafeId: Uuid, status: CafeStatus): Promise<void>;
+  /**
+   * In or out of service; staff too. `conflict` when app bookings that have not ended are on a station
+   * that would go out.
+   */
+  setStationActive(stationId: Uuid, isActive: boolean): Promise<void>;
+  /**
+   * The app-bookings switch. Staff may switch it off and not on. `not_ready` when `appBookingsChecklist`
+   * is not clear.
+   */
+  setAppBookings(cafeId: Uuid, isEnabled: boolean): Promise<void>;
+  /**
+   * Operators: lets the owner switch app bookings on, once `approvalChecklist` is clear (`not_ready`).
+   * Withdrawing it also switches them off.
+   */
+  approveAppBookings(cafeId: Uuid, isApproved: boolean): Promise<void>;
+  /**
+   * Operators: hides the cafe and switches its app bookings off, and nobody can undo either until it is
+   * lifted. `invalid_state` when nothing would change.
+   */
+  suspendCafe(cafeId: Uuid, isSuspended: boolean): Promise<void>;
+  /** The notice and the grace period, for bookings made from now on. */
+  setAppBookingRules(cafeId: Uuid, rules: AppBookingRulesInput): Promise<void>;
+  /** `conflict` when app bookings overlap it. */
+  addClosure(input: ClosureInput): Promise<Uuid>;
+  removeClosure(closureId: Uuid): Promise<void>;
 }
 
 /** Who works at a cafe: owners and operators, except that anyone may remove themselves. */
@@ -89,7 +118,7 @@ export interface MembershipRepository {
 
 /**
  * The counter's bookings, and what the founder sees across every cafe. No booking here says who the
- * player is (ADR 0017).
+ * player is (ADR 0017). Owners, staff and operators, unless a method says otherwise.
  */
 export interface CounterRepository {
   /**
@@ -102,8 +131,28 @@ export interface CounterRepository {
   ): Promise<PartnerBooking[]>;
   /** Owners and staff: marks app bookings as seen and answers how many were not before. */
   acknowledge(cafeId: Uuid, bookingIds: Uuid[]): Promise<number>;
+  /**
+   * Takes stations off sale for a walk-in, a repair or anything else of the cafe's own, whatever the
+   * hours or the app-bookings switch say. `not_enough_seats` when a chosen station is taken then, or too
+   * few are free to pick from.
+   */
+  createBlock(input: CounterBlockInput): Promise<PartnerBooking>;
+  /**
+   * `not_enough_seats` when one of its stations is taken in the time added; `invalid_state` for an app
+   * booking, and from half an hour after the block ended.
+   */
+  extendBlock(bookingId: Uuid, minutes: Minutes): Promise<PartnerBooking>;
+  /** Ends it, and before its time that frees the stations. An app booking must be checked in. */
+  complete(bookingId: Uuid): Promise<PartnerBooking>;
+  /** Cancels a booking or block for the cafe. The player reads the reason, so only a block needs none. */
+  cancelAsCafe(bookingId: Uuid, reason: string | null): Promise<PartnerBooking>;
   /** Operators: the unacknowledged bookings of every cafe made at least that long ago, soonest first. */
   listUnacknowledged(olderThanMinutes: number): Promise<PartnerBooking[]>;
+  /**
+   * Operators: the app bookings that a cafe cancelled in the last hours and that were not to start more
+   * than an hour ago, soonest first.
+   */
+  listCafeCancellations(sinceHours: number): Promise<PartnerBooking[]>;
   /**
    * Operators: the booker's number as digits, and a record that it was looked up. `invalid_state` for a
    * counter block and from a day after the booking ended.

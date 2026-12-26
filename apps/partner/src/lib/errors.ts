@@ -14,3 +14,8 @@ export function isSignedOutError(error: unknown): boolean {
 export function isNotFound(error: unknown): boolean {
   return error instanceof PartnerError && error.code === 'not_found';
 }
+
+/** Bookings are in the way, or a name is taken; the screen that asked knows which. */
+export function isConflict(error: unknown): boolean {
+  return error instanceof PartnerError && error.code === 'conflict';
+}

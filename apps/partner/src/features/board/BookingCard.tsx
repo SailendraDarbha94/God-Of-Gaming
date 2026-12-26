@@ -1,3 +1,5 @@
+'use client';
+
 import {
   formatIstDate,
   formatSquad,
@@ -6,10 +8,14 @@ import {
   type PartnerBooking,
 } from '@gog/domain';
 
+import { useRef } from 'react';
+
 import { Badge } from '@/components/Badge';
 
+import { BookingActions } from './BookingActions';
 import { bookingName, copy, formatSpan, listedTotal, statusLabel } from './copy';
-import { SeenButton, type Acknowledging } from './SeenButton';
+import { isTakingUp } from './floor';
+import type { Acknowledging } from './SeenButton';
 
 interface Props {
   booking: PartnerBooking;
@@ -17,17 +23,23 @@ interface Props {
   /** Where nothing around the card says which day it is on. */
   isDated?: boolean;
   acknowledging: Acknowledging | null;
+  /** After a change to it; left out where the card stays and says what became of it. */
+  onDone?: () => void;
 }
 
 /** A booking or a counter block. Nothing on it says who the player is (ADR 0017). */
-export function BookingCard({ booking, now, isDated = false, acknowledging }: Props) {
+export function BookingCard({ booking, now, isDated = false, acknowledging, onDone }: Props) {
+  const card = useRef<HTMLLIElement>(null);
   const { source, tier, seats, note, startsAt } = booking;
   const isNew = isUnacknowledged(booking, now);
   const status = statusLabel(booking, now);
-  const isOver = booking.status === 'cancelled' || Date.parse(booking.endsAt) <= Date.parse(now);
+  const isOver = !isTakingUp(booking, now) || Date.parse(booking.endsAt) <= Date.parse(now);
   return (
     <li
-      className={`panel flex flex-wrap items-end justify-between gap-3 ${isOver ? 'text-muted' : ''}`}
+      ref={card}
+      // Takes the focus when the button pressed on it goes away with what it did.
+      tabIndex={-1}
+      className={`panel grid gap-3 ${isOver ? 'text-muted' : ''}`}
     >
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-3">
@@ -47,7 +59,12 @@ export function BookingCard({ booking, now, isDated = false, acknowledging }: Pr
         {source === 'app' ? <p className="text-muted text-sm">{listedTotal(booking)}</p> : null}
         {note === null ? null : <p className="text-sm">{note}</p>}
       </div>
-      {isNew && acknowledging !== null ? <SeenButton booking={booking} {...acknowledging} /> : null}
+      <BookingActions
+        booking={booking}
+        now={now}
+        acknowledging={acknowledging}
+        onDone={onDone ?? (() => card.current?.focus({ preventScroll: true }))}
+      />
     </li>
   );
 }

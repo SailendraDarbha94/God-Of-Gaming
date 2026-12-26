@@ -5,6 +5,7 @@ import {
   PartnerCafe,
   PartnerError,
   type Area,
+  type Booking,
   type BookingSeat,
   type Cafe,
   type CafeClosure,
@@ -76,7 +77,14 @@ export interface LocatedStation extends LocatedTier {
 }
 
 /** The prefixes that keep ids made here apart from the dataset's, and one kind of row from another. */
-const ID_PREFIXES = { booking: '9', cafe: 'a', tier: 'b', station: 'c', invite: 'd' } as const;
+const ID_PREFIXES = {
+  booking: '9',
+  cafe: 'a',
+  tier: 'b',
+  station: 'c',
+  invite: 'd',
+  closure: 'e',
+} as const;
 
 export interface FixtureWorldOptions {
   now: Clock;
@@ -237,6 +245,39 @@ export class FixtureWorld {
     );
   }
 
+  /** The bookings with an unreleased seat on the station that overlaps `[startsAt, endsAt)`, by start. */
+  bookingsOnStation(stationId: Uuid, startsAt: IsoInstant, endsAt: IsoInstant): Booking[] {
+    return [...this.bookings.values()]
+      .map((stored) => stored.booking)
+      .filter(
+        (booking) =>
+          Date.parse(booking.startsAt) < Date.parse(endsAt) &&
+          Date.parse(startsAt) < Date.parse(booking.endsAt) &&
+          booking.seats.some((seat) => seat.stationId === stationId && seat.releasedAt === null),
+      )
+      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  }
+
+  freeStations(stations: Station[], startsAt: IsoInstant, endsAt: IsoInstant): Station[] {
+    return stations.filter(
+      (station) => this.bookingsOnStation(station.id, startsAt, endsAt).length === 0,
+    );
+  }
+
+  /** The cafe's app bookings and live holds that have not ended, once lapsed holds are swept. */
+  upcomingAppBookings(cafeId: Uuid, now: IsoInstant): Booking[] {
+    this.expireHolds(now);
+    return [...this.bookings.values()]
+      .map((stored) => stored.booking)
+      .filter(
+        (booking) =>
+          booking.cafe.id === cafeId &&
+          booking.source === 'app' &&
+          (booking.status === 'confirmed' || booking.status === 'held') &&
+          Date.parse(booking.endsAt) > Date.parse(now),
+      );
+  }
+
   /** `partner_cafes`: every cafe for an operator, otherwise the caller's own, by name. */
   partnerCafes(caller: AuthSession, now: IsoInstant): PartnerCafeSummary[] {
     return [...this.cafes].sort(byName).flatMap((cafe) => {
@@ -277,11 +318,24 @@ export class FixtureWorld {
         .sort((a, b) => a.sortOrder - b.sortOrder || byName(a, b))
         .map((tier) => ({ ...tier, stations: [...tier.stations].sort(byLabel) })),
       gameIds: [...cafe.gameIds].sort(),
-      // No operation of this world completes a booking yet.
-      counterTestedAt: null,
+      counterTestedAt: this.counterTestedAt(cafeId),
       closures,
       terms: this.latestTerms(cafeId),
     });
+  }
+
+  /** When the cafe last completed an app booking that it had checked in. */
+  private counterTestedAt(cafeId: Uuid): IsoInstant | null {
+    const closed = [...this.bookings.values()].flatMap(({ booking, counter }) =>
+      booking.cafe.id === cafeId &&
+      booking.source === 'app' &&
+      booking.status === 'completed' &&
+      counter.checkedInAt !== null &&
+      counter.closedAt !== null
+        ? [counter.closedAt]
+        : [],
+    );
+    return closed.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null;
   }
 
   /** The latest acceptance by someone who is an owner now. */

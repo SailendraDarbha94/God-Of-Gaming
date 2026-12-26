@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { LISTING_RULES } from './constants';
+import { COUNTER_RULES, LISTING_RULES } from './constants';
 import {
+  validateAppBookingRules,
+  validateCafeCancellation,
   validateCafeDetails,
+  validateClosure,
+  validateCounterBlock,
   validateHours,
   validateInvite,
   validateNewCafe,
@@ -9,11 +13,14 @@ import {
   validateStationLabels,
   validateTier,
   type CafeDetailsInput,
+  type ClosureInput,
+  type CounterBlockInput,
   type FieldIssue,
   type NewCafeInput,
   type TierInput,
 } from './partner-inputs';
 import type { Result } from './result';
+import { addMinutes } from './time';
 
 const AREA_ID = '00000000-0000-4000-8000-000000000110';
 const CAFE_ID = '00000000-0000-4000-8000-000000000307';
@@ -295,4 +302,155 @@ describe('validateHours', () => {
   it('refuses a weekday that is there twice', () => {
     expect(issuesOf(validateHours([monday, friday, monday]))).toEqual(['2.weekday: duplicate']);
   });
+});
+
+const NOW = '2026-11-20T12:00:00.000Z';
+const DAY = 24 * 60;
+
+describe('validateAppBookingRules', () => {
+  it.each([
+    { noticeMinutes: 30, noShowGraceMinutes: 5 },
+    { noticeMinutes: 1440, noShowGraceMinutes: 60 },
+  ])('accepts $noticeMinutes and $noShowGraceMinutes minutes', (rules) => {
+    expect(validateAppBookingRules(rules)).toEqual({ ok: true, value: rules });
+  });
+
+  it.each([
+    [{ noticeMinutes: 0 }, 'noticeMinutes: out_of_range'],
+    [{ noticeMinutes: 1470 }, 'noticeMinutes: out_of_range'],
+    [{ noticeMinutes: 45 }, 'noticeMinutes: not_on_grid'],
+    [{ noticeMinutes: NaN }, 'noticeMinutes: missing'],
+    [{ noShowGraceMinutes: 4 }, 'noShowGraceMinutes: out_of_range'],
+    [{ noShowGraceMinutes: 61 }, 'noShowGraceMinutes: out_of_range'],
+    [{ noShowGraceMinutes: 7.5 }, 'noShowGraceMinutes: out_of_range'],
+  ])('refuses %o', (change, issue) => {
+    const rules = { noticeMinutes: 60, noShowGraceMinutes: 15, ...change };
+    expect(issuesOf(validateAppBookingRules(rules))).toEqual([issue]);
+  });
+});
+
+describe('validateClosure', () => {
+  const closure: ClosureInput = {
+    cafeId: CAFE_ID,
+    startsAt: addMinutes(NOW, DAY),
+    endsAt: addMinutes(NOW, 2 * DAY),
+    note: null,
+  };
+
+  it('returns the closure as it will be stored', () => {
+    expect(validateClosure({ ...closure, note: '  Diwali ' }, NOW)).toEqual({
+      ok: true,
+      value: { ...closure, note: 'Diwali' },
+    });
+    expect(validateClosure({ ...closure, note: ' ' }, NOW)).toEqual({ ok: true, value: closure });
+  });
+
+  it('accepts one that has begun, and one of fourteen days', () => {
+    const begun = {
+      ...closure,
+      startsAt: addMinutes(NOW, -DAY),
+      endsAt: addMinutes(NOW, 13 * DAY),
+    };
+    expect(issuesOf(validateClosure(begun, NOW))).toEqual([]);
+  });
+
+  it.each([
+    [{ startsAt: '', endsAt: '' }, ['startsAt: missing', 'endsAt: missing']],
+    [{ endsAt: closure.startsAt }, ['endsAt: out_of_range']],
+    [{ startsAt: addMinutes(NOW, -60), endsAt: NOW }, ['endsAt: in_the_past']],
+    [{ endsAt: '2026-12-05T12:00:01Z' }, ['endsAt: out_of_range']],
+    [{ note: 'x'.repeat(COUNTER_RULES.closureNoteMax + 1) }, ['note: too_long']],
+    [{ note: 'Ask Rahul, 98765 43210' }, ['note: contains_phone_number']],
+    [{ startsAt: 'tomorrow' }, ['startsAt: invalid_shape']],
+  ])('refuses %o', (change, issues) => {
+    expect(issuesOf(validateClosure({ ...closure, ...change }, NOW))).toEqual(issues);
+  });
+});
+
+describe('validateCounterBlock', () => {
+  const STATION_ID = '00000000-0000-4000-8000-000000031301';
+  const block: CounterBlockInput = {
+    cafeId: CAFE_ID,
+    tierId: '00000000-0000-4000-8000-000000000313',
+    stationIds: [STATION_ID],
+    seatCount: null,
+    startsAt: null,
+    durationMinutes: 60,
+    kind: 'walk_in',
+    note: null,
+  };
+
+  it('returns the block as it will be stored', () => {
+    expect(validateCounterBlock({ ...block, note: ' Two pads ' }, NOW)).toEqual({
+      ok: true,
+      value: { ...block, note: 'Two pads' },
+    });
+  });
+
+  it.each([
+    { stationIds: null, seatCount: 50 },
+    { startsAt: addMinutes(NOW, -5) },
+    { startsAt: addMinutes(NOW, 30 * DAY) },
+    { durationMinutes: 15 },
+    { durationMinutes: 720 },
+  ])('accepts %o', (change) => {
+    expect(issuesOf(validateCounterBlock({ ...block, ...change }, NOW))).toEqual([]);
+  });
+
+  it.each([
+    [{ stationIds: null }, 'stationIds: missing'],
+    [{ seatCount: 1 }, 'stationIds: missing'],
+    [{ stationIds: [] }, 'stationIds: missing'],
+    [{ stationIds: [STATION_ID, STATION_ID] }, 'stationIds.1: duplicate'],
+    [{ stationIds: Array<string>(51).fill(STATION_ID) }, 'stationIds: too_long'],
+    [{ stationIds: null, seatCount: 0 }, 'seatCount: out_of_range'],
+    [{ stationIds: null, seatCount: 51 }, 'seatCount: out_of_range'],
+    [{ stationIds: null, seatCount: 1.5 }, 'seatCount: out_of_range'],
+    [{ stationIds: null, seatCount: NaN }, 'seatCount: missing'],
+    [{ startsAt: '' }, 'startsAt: missing'],
+    [{ startsAt: '2026-11-20T11:54:59Z' }, 'startsAt: in_the_past'],
+    [{ startsAt: '2026-12-20T12:00:01Z' }, 'startsAt: too_far_ahead'],
+    [{ durationMinutes: 0 }, 'durationMinutes: out_of_range'],
+    [{ durationMinutes: 735 }, 'durationMinutes: out_of_range'],
+    [{ durationMinutes: 20 }, 'durationMinutes: not_on_grid'],
+    [{ note: 'x'.repeat(COUNTER_RULES.noteMax + 1) }, 'note: too_long'],
+    [{ note: 'Rahul 98765 43210' }, 'note: contains_phone_number'],
+    [{ kind: 'party' }, 'kind: invalid_shape'],
+  ])('refuses %o', (change, issue) => {
+    expect(issuesOf(validateCounterBlock({ ...block, ...change }, NOW))).toEqual([issue]);
+  });
+});
+
+describe('validateCafeCancellation', () => {
+  it('needs a reason for a player, and none for a block', () => {
+    expect(issuesOf(validateCafeCancellation({ reason: null }, 'app'))).toEqual([
+      'reason: missing',
+    ]);
+    expect(issuesOf(validateCafeCancellation({ reason: '  ' }, 'app'))).toEqual([
+      'reason: missing',
+    ]);
+    expect(validateCafeCancellation({ reason: '  ' }, 'counter')).toEqual({
+      ok: true,
+      value: { reason: null },
+    });
+  });
+
+  it.each(['app', 'counter'] as const)(
+    'holds the reason for a booking from the %s to the rules',
+    (source) => {
+      expect(validateCafeCancellation({ reason: ' The power is out ' }, source)).toEqual({
+        ok: true,
+        value: { reason: 'The power is out' },
+      });
+      expect(issuesOf(validateCafeCancellation({ reason: 'no' }, source))).toEqual([
+        'reason: too_short',
+      ]);
+      expect(issuesOf(validateCafeCancellation({ reason: 'x'.repeat(201) }, source))).toEqual([
+        'reason: too_long',
+      ]);
+      expect(issuesOf(validateCafeCancellation({ reason: 'Call 98765-43210' }, source))).toEqual([
+        'reason: contains_phone_number',
+      ]);
+    },
+  );
 });

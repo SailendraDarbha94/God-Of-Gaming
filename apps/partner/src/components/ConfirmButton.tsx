@@ -10,6 +10,8 @@ interface Props {
   /** Says what will happen, and to what. */
   question: string;
   confirmLabel: string;
+  /** What leaves everything as it is, where "Cancel" could mean the action itself. */
+  keepLabel?: string;
   /** What the button that opens the question looks like. */
   className?: string;
   isPending: boolean;
@@ -22,6 +24,7 @@ export function ConfirmButton({
   name,
   question,
   confirmLabel,
+  keepLabel = copy.cancel,
   className = 'btn btn-secondary',
   isPending,
   onConfirm,
@@ -65,7 +68,7 @@ export function ConfirmButton({
         {confirmLabel}
       </button>
       <button type="button" className="btn btn-secondary" onClick={close}>
-        {copy.cancel}
+        {keepLabel}
       </button>
     </div>
   );

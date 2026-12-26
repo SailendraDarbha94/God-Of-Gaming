@@ -125,9 +125,15 @@ TierInput          { id: Uuid | null /* null for a new tier */; kind: StationKin
                      specs: Record<string, string>; sortOrder: number }
 StationInput       { label: string; isAppBookable: boolean }
 InviteInput        { cafeId: Uuid; phone: string /* E.164 */; role: CafeMemberRole }
+AppBookingRulesInput { noticeMinutes: number; noShowGraceMinutes: number }
+ClosureInput       { cafeId: Uuid; startsAt: IsoInstant | ''; endsAt: IsoInstant | ''; note: string | null }
+CounterBlockInput  { cafeId: Uuid; tierId: Uuid; stationIds: Uuid[] | null; seatCount: number | null /* one of the two */;
+                     startsAt: IsoInstant | '' | null /* null for now */; durationMinutes: number; kind: BlockKind;
+                     note: string | null }
+CafeCancellationInput { reason: string | null }
 ```
 
-The schemas hold only the shape, so that a form with an empty area or a malformed slug hears about it together with its other mistakes; the rules are in the validators below.
+The schemas hold only the shape, so that a form with an empty area or a malformed slug hears about it together with its other mistakes; the rules are in the validators below. An empty text for a time is one nobody has chosen yet.
 
 ## Booking errors
 
@@ -213,8 +219,29 @@ CAFE_BOOKING_RULES = {
   graceMaxMinutes: 60,
   graceDefaultMinutes: 15,
 };
-COUNTER_RULES = { boardMaxDays: 8, acknowledgeMaxIds: 100 };
-OPERATOR_RULES = { bookerPhoneWindowHours: 24, unacknowledgedDefaultMinutes: 10 };
+COUNTER_RULES = {
+  blockMinMinutes: 15,
+  blockMaxMinutes: 720,
+  blockStepMinutes: 15,
+  blockMaxSeats: 50,
+  blockMaxLeadDays: 30,
+  blockBackdateMinutes: 5,
+  extendMinMinutes: 15,
+  extendMaxMinutes: 240,
+  extendAfterEndMinutes: 30,
+  noteMax: 200,
+  reasonMin: 3,
+  reasonMax: 200,
+  closureNoteMax: 120,
+  closureMaxDays: 14,
+  boardMaxDays: 8,
+  acknowledgeMaxIds: 100,
+};
+OPERATOR_RULES = {
+  bookerPhoneWindowHours: 24,
+  unacknowledgedDefaultMinutes: 10,
+  cafeCancellationsDefaultHours: 24,
+};
 INVITE_RULES = { expiryDays: 14 };
 PARTNER_TERMS_VERSION = '2026-11-17-draft';
 ```
@@ -232,6 +259,7 @@ Time (India only, ADR 0009):
 - `minutesBetween(a: IsoInstant, b: IsoInstant): Minutes` — whole minutes elapsed, truncated towards zero; `instantToIst(...).minutesFromMidnight` likewise drops seconds.
 - `weekdayOf(day: LocalDate): Weekday` and `addDays(day: LocalDate, n: number): LocalDate` — no date library: `Date.UTC`.
 - `formatIstTime(instant, { style: 'short' }): string` — "7:30 pm" (the options argument is optional and `short` is the only style); `formatIstDate(instant): string` — "Sat, 21 Nov".
+- `formatDuration(minutes): string` — "30 min", "1 h", "1 h 30 min". Both apps show lengths with it.
 - `formatWeekday(weekday): string` — "Sat"; `formatWallClockTime(minutesFromMidnight): string` — "7:30 pm". Shared by `formatIstTime` and `groupHoursForDisplay`, and exported for the app's day picker.
 
 Opening hours (`openingWindowFor`, `slotStarts` and `AvailabilityRequest.day` take the opening day: slots after midnight belong to the day the cafe opened, so a Saturday 00:30 IST session inside a Friday 22:00–02:00 window is requested with the Friday date, matching `cafe_open_window(p_day)` in SQL):
@@ -262,15 +290,18 @@ Pricing (ADR 0019; `StationRates` is `{ hourlyRatePaise, groupRatesPaise }`, `Sq
 
 Listing rules (iteration 2):
 
-- `validateNewCafe`, `validateCafeDetails`, `validateTier`, `validateStation`, `validateStationLabels` (the labels of `add_stations`), `validateInvite` and `validateHours`, each `(input: unknown): Result<X, FieldIssue[]>` — what the partner functions refuse with `GG011`, caught before the call. `FieldIssue = { path: string; code: FieldIssueCode; message: string }` with `FieldIssueCode = 'invalid_shape' | 'missing' | 'too_short' | 'too_long' | 'out_of_range' | 'invalid_format' | 'duplicate' | 'not_on_grid'`. As above, a shape failure is returned alone and otherwise every failed rule at once; here `message` is fit to show beside the field. The value is what will be stored: text without the spaces around it, and null for an optional field left blank. A number may be `NaN`, a field left empty, which is `missing`. Lengths count characters as Postgres does, so an emoji is one.
+- `validateNewCafe`, `validateCafeDetails`, `validateTier`, `validateStation`, `validateStationLabels` (the labels of `add_stations`), `validateInvite`, `validateHours` and `validateAppBookingRules`, each `(input: unknown): Result<X, FieldIssue[]>` — what the partner functions refuse with `GG011`, caught before the call. `FieldIssue = { path: string; code: FieldIssueCode; message: string }` with `FieldIssueCode = 'invalid_shape' | 'missing' | 'too_short' | 'too_long' | 'out_of_range' | 'invalid_format' | 'duplicate' | 'not_on_grid' | 'contains_phone_number' | 'in_the_past' | 'too_far_ahead'`. As above, a shape failure is returned alone and otherwise every failed rule at once; here `message` is fit to show beside the field. The value is what will be stored: text without the spaces around it, and null for an optional field left blank. A number may be `NaN`, a field left empty, which is `missing`. Lengths count characters as Postgres does, so an emoji is one.
 - `publishChecklist(cafe): PublishRequirement[]` — what still keeps the cafe from being listed, by the names `GG014` uses and in its order: `'owner_terms' | 'hours' | 'stations' | 'live_city' | 'not_suspended'`; empty when it is ready.
+- `appBookingsChecklist(cafe): AppBookingsRequirement[]` — what keeps the caller from switching app bookings on, by the names `set_app_bookings` uses: `'listed' | 'pledged_station' | 'not_suspended' | 'approved'`. `approved` is never missing for an operator. `approvalChecklist(cafe): ApprovalRequirement[]` — `'counter_test'` until an app booking was completed there after a check-in.
 - `previewCafe(cafe: PartnerCafe, games: Game[]): Cafe` — the cafe as the website and the player app would show it once listed; game ids missing from `games` are dropped.
 
-Counter (iteration 2, M3):
+Counter (iteration 2):
 
 - `openingDayOf(hours: OpeningHours[], instant: IsoInstant): LocalDate` — the day the cafe opened for that instant: the previous one while its overnight window is still open.
 - `boardRange(hours: OpeningHours[], now: IsoInstant): { from: IsoInstant; to: IsoInstant }` — from the opening of the opening day of `now` (IST midnight on a day the cafe is closed) to eight days later, the most `partner_bookings` accepts: today and the next seven.
 - `isUnacknowledged(booking, now): boolean` — a confirmed app booking that nobody at the cafe has marked as seen and that has not ended, the condition of `unacknowledged_count` and of the operator's list.
+- `counterActions(booking, now): CounterAction[]` — what the counter can do with a booking or block, in the board's order: `'acknowledge' | 'extend' | 'complete' | 'cancel'`. A block can be extended until 30 minutes after its end, and ended only while it runs, because one still to come is cancelled instead. A booking is cancelled until it is checked in or over. M5 adds the check-in and what follows it.
+- `validateCounterBlock(input, now)` and `validateClosure(input, now)`, as the validators above; which stations are free, and which bookings are in the way, is for the database to say. `validateCafeCancellation(input, source)` — an app booking needs a reason, a block may have one.
 
 Money and text:
 

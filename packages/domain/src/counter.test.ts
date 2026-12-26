@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { boardRange, isUnacknowledged, openingDayOf } from './counter';
+import { COUNTER_RULES } from './constants';
+import { boardRange, counterActions, isUnacknowledged, openingDayOf } from './counter';
 import type { OpeningHours } from './entities';
-import { istToInstant, minutesBetween } from './time';
+import type { PartnerBooking } from './partner';
+import { addMinutes, istToInstant, minutesBetween } from './time';
 
 /** Friday (5) 10:00–23:00, Saturday (6) 11:00–02:00, closed on Sunday (0). */
 const HOURS: OpeningHours[] = [
@@ -66,5 +68,88 @@ describe('isUnacknowledged', () => {
     { acknowledgedAt: '2026-11-20T09:00:00Z' },
   ] as const)('is not one with %o', (change) => {
     expect(isUnacknowledged({ ...booking, ...change }, '2026-11-20T10:00:00Z')).toBe(false);
+  });
+});
+
+describe('counterActions', () => {
+  const STARTS_AT = '2026-11-20T12:00:00.000Z';
+  const ENDS_AT = '2026-11-20T13:00:00.000Z';
+  const BOOKING: PartnerBooking = {
+    id: '00000000-0000-4000-8000-0000009000a1',
+    code: '9000A1',
+    cafe: { id: '00000000-0000-4000-8000-000000000301', name: 'Pixel Den' },
+    tier: { id: '00000000-0000-4000-8000-000000000313', name: 'PS5 Lounge', kind: 'ps5' },
+    source: 'app',
+    blockKind: null,
+    note: null,
+    status: 'confirmed',
+    startsAt: STARTS_AT,
+    endsAt: ENDS_AT,
+    seatCount: 1,
+    playerCount: null,
+    hourlyRatePaise: 15000,
+    totalPaise: 15000,
+    holdExpiresAt: null,
+    createdAt: '2026-11-20T09:00:00.000Z',
+    acknowledgedAt: '2026-11-20T09:05:00.000Z',
+    checkedInAt: null,
+    closedAt: null,
+    cancelReason: null,
+    noShowGraceMinutes: 15,
+    seats: [],
+  };
+  const BLOCK: PartnerBooking = {
+    ...BOOKING,
+    source: 'counter',
+    blockKind: 'walk_in',
+    noShowGraceMinutes: null,
+  };
+  const second = (at: string, seconds: number) =>
+    new Date(Date.parse(at) + seconds * 1000).toISOString();
+
+  it('extends or cancels a block to come, and ends it once it runs', () => {
+    expect(counterActions(BLOCK, second(STARTS_AT, -1))).toEqual(['extend', 'cancel']);
+    expect(counterActions(BLOCK, STARTS_AT)).toEqual(['extend', 'complete', 'cancel']);
+    expect(counterActions(BLOCK, second(ENDS_AT, -1))).toEqual(['extend', 'complete', 'cancel']);
+  });
+
+  it('still extends a block for half an hour after its end', () => {
+    const last = addMinutes(ENDS_AT, COUNTER_RULES.extendAfterEndMinutes);
+    expect(counterActions(BLOCK, ENDS_AT)).toEqual(['extend']);
+    expect(counterActions(BLOCK, last)).toEqual(['extend']);
+    expect(counterActions(BLOCK, second(last, 1))).toEqual([]);
+  });
+
+  it('cancels an app booking until it ends, and never extends or ends it', () => {
+    expect(counterActions(BOOKING, second(STARTS_AT, -1))).toEqual(['cancel']);
+    expect(counterActions(BOOKING, second(ENDS_AT, -1))).toEqual(['cancel']);
+    expect(counterActions(BOOKING, ENDS_AT)).toEqual([]);
+  });
+
+  it('marks an app booking as seen once', () => {
+    expect(counterActions({ ...BOOKING, acknowledgedAt: null }, STARTS_AT)).toEqual([
+      'acknowledge',
+      'cancel',
+    ]);
+  });
+
+  it('cancels a hold only while it is live', () => {
+    const held = { ...BOOKING, status: 'held', holdExpiresAt: STARTS_AT } as const;
+    expect(counterActions(held, second(STARTS_AT, -1))).toEqual(['cancel']);
+    expect(counterActions(held, STARTS_AT)).toEqual([]);
+  });
+
+  it.each([
+    { checkedInAt: STARTS_AT },
+    { status: 'cancelled' },
+    { status: 'completed' },
+    { status: 'expired' },
+    { status: 'no_show' },
+  ] as const)('leaves an app booking with %o alone', (change) => {
+    expect(counterActions({ ...BOOKING, ...change }, STARTS_AT)).toEqual([]);
+  });
+
+  it.each(['cancelled', 'completed'] as const)('leaves a %s block alone', (status) => {
+    expect(counterActions({ ...BLOCK, status }, STARTS_AT)).toEqual([]);
   });
 });

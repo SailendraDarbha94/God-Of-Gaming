@@ -26,6 +26,7 @@ export const copy = {
   navLabel: 'This cafe',
   board: 'Board',
   listing: 'Listing',
+  settings: 'Settings',
   team: 'Team',
   preview: 'Preview',
   viewPublicPage: 'View public page',

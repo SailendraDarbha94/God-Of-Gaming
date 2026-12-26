@@ -135,6 +135,16 @@ export function formatWeekday(weekday: Weekday): string {
   return name;
 }
 
+/** "30 min", "1 h", "1 h 30 min" */
+export function formatDuration(minutes: Minutes): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) {
+    return `${rest} min`;
+  }
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
 /** "7:30 pm" for 1170 minutes; wraps around the day like `formatHHMM`. */
 export function formatWallClockTime(minutesFromMidnight: number): string {
   const ofDay =

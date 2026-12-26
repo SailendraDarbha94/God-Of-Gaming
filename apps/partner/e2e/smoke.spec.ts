@@ -8,11 +8,11 @@ const CODE = '123456';
 const BOOKING_CODE = '910001';
 
 /**
- * M3's acceptance (docs/spec/iteration-2/01-scope.md), except the walk-in, which comes with M4. The
- * clock is a Saturday evening, so the sample bookings, which are placed around it, fall on the day the
- * cafe is open whenever this runs.
+ * M3's acceptance (docs/spec/iteration-2/01-scope.md), with the walk-in it left to M4. The clock is a
+ * Saturday evening, so the sample bookings, which are placed around it, fall on the day the cafe is open
+ * whenever this runs.
  */
-test('staff see a new booking on the board, mark it as seen and find it by its code', async ({
+test('staff see a new booking, mark it as seen, find it by its code and block a walk-in', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-26T19:10:00+05:30') });
@@ -55,6 +55,19 @@ test('staff see a new booking on the board, mark it as seen and find it by its c
     await expect(results).toContainText('Sat, 26 Dec, 7:30 pm to 9:30 pm');
     await expect(results).toContainText('₹750 at the listed rate');
     await search.clear();
+  });
+
+  await test.step('a walk-in takes two taps', async () => {
+    const station = page.getByRole('listitem').filter({ hasText: 'PS5-02' }).first();
+    await expect(station).toContainText('Free');
+    await station.getByRole('button', { name: 'Walk-in' }).click();
+    await page
+      .getByRole('dialog', { name: 'Walk-in on PS5-02' })
+      .getByRole('button', { name: '1 h' })
+      .click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(station).toContainText('In use until 8:10 pm, Walk-in');
+    await expect(station.getByRole('button', { name: 'Walk-in' })).toHaveCount(0);
   });
 
   await test.step('the tab takes the name of the next page', async () => {

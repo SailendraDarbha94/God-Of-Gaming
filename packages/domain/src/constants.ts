@@ -76,8 +76,24 @@ export const CAFE_BOOKING_RULES = {
   graceDefaultMinutes: 15,
 } as const;
 
-/** What the counter functions of spec 03 accept in one call; pgTAP 009 tries the edges. */
+/** What the counter and closure functions of spec 03 accept; pgTAP 009 and 010 try the edges. */
 export const COUNTER_RULES = {
+  blockMinMinutes: 15,
+  blockMaxMinutes: 720,
+  blockStepMinutes: 15,
+  blockMaxSeats: 50,
+  blockMaxLeadDays: 30,
+  /** How long ago a block may start, for a form that was open a little too long. */
+  blockBackdateMinutes: 5,
+  extendMinMinutes: 15,
+  extendMaxMinutes: 240,
+  /** How long after its end a block can still be extended. */
+  extendAfterEndMinutes: 30,
+  noteMax: 200,
+  reasonMin: 3,
+  reasonMax: 200,
+  closureNoteMax: 120,
+  closureMaxDays: 14,
   /** The longest range `partner_bookings` reads. */
   boardMaxDays: 8,
   acknowledgeMaxIds: 100,
@@ -89,6 +105,8 @@ export const OPERATOR_RULES = {
   bookerPhoneWindowHours: 24,
   /** How old an unacknowledged booking is before the founder hears of it (ADR 0016). */
   unacknowledgedDefaultMinutes: 10,
+  /** How far back the founder's list of what cafes cancelled goes (ADR 0017). */
+  cafeCancellationsDefaultHours: 24,
 } as const;
 
 /** `cafe_invites.expires_at` defaults to this long after the invite. */

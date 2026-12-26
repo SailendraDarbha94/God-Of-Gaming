@@ -6,17 +6,17 @@ The research behind the product is in [the report](https://claude.ai/artifact/RJ
 
 ## What is in the repository
 
-| Path                                          | Package        | What                                                                                                                                                                                                       |
-| --------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`                                    | `@gog/web`     | Next.js 16 showcase website: cafes, areas, events, download, for cafes. No booking, no accounts (ADR 0004).                                                                                                |
-| `apps/player`                                 | `@gog/player`  | Expo SDK 58 player app: explore, cafe detail, squad booking (hold → confirm), my bookings, phone OTP sign-in.                                                                                              |
-| `apps/partner`                                | `@gog/partner` | Next.js 16 partner dashboard for cafe owners, staff and the founder (ADR 0013). Iteration 2: from a new draft to a listed cafe (M2) and the counter board (M3) so far; blocks and settings come next (M4). |
-| `packages/domain`                             | `@gog/domain`  | Zod schemas, types and pure rules (prices, slots, opening hours, booking validation). No I/O.                                                                                                              |
-| `packages/data`                               | `@gog/data`    | Repository interfaces with Supabase and fixture implementations, generated database types, mappers, auth gateway.                                                                                          |
-| `packages/tsconfig`, `packages/eslint-config` |                | Shared TypeScript and ESLint configuration.                                                                                                                                                                |
-| `supabase/`                                   |                | Postgres migrations, SQL functions, RLS policies, pgTAP tests, seed, the Send SMS hook, and a no-Docker local shim.                                                                                        |
-| `scripts/figma-board`                         |                | Draws the player app in Figma from its code: every state of every route, the flow and the tokens (`pnpm board:build`).                                                                                     |
-| `docs/`                                       |                | ADRs, the iteration spec, and design notes (`docs/design`).                                                                                                                                                |
+| Path                                          | Package        | What                                                                                                                                                                                                                    |
+| --------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`                                    | `@gog/web`     | Next.js 16 showcase website: cafes, areas, events, download, for cafes. No booking, no accounts (ADR 0004).                                                                                                             |
+| `apps/player`                                 | `@gog/player`  | Expo SDK 58 player app: explore, cafe detail, squad booking (hold → confirm), my bookings, phone OTP sign-in.                                                                                                           |
+| `apps/partner`                                | `@gog/partner` | Next.js 16 partner dashboard for cafe owners, staff and the founder (ADR 0013). Iteration 2: from a new draft to a listed cafe (M2), the counter board (M3), and blocks, closures and app-booking settings (M4) so far. |
+| `packages/domain`                             | `@gog/domain`  | Zod schemas, types and pure rules (prices, slots, opening hours, booking validation). No I/O.                                                                                                                           |
+| `packages/data`                               | `@gog/data`    | Repository interfaces with Supabase and fixture implementations, generated database types, mappers, auth gateway.                                                                                                       |
+| `packages/tsconfig`, `packages/eslint-config` |                | Shared TypeScript and ESLint configuration.                                                                                                                                                                             |
+| `supabase/`                                   |                | Postgres migrations, SQL functions, RLS policies, pgTAP tests, seed, the Send SMS hook, and a no-Docker local shim.                                                                                                     |
+| `scripts/figma-board`                         |                | Draws the player app in Figma from its code: every state of every route, the flow and the tokens (`pnpm board:build`).                                                                                                  |
+| `docs/`                                       |                | ADRs, the iteration spec, and design notes (`docs/design`).                                                                                                                                                             |
 
 ## Prerequisites
 
@@ -114,7 +114,7 @@ CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `
 
 ## Status
 
-Iteration 1 (foundations): see `docs/spec/01-product-scope.md` for what is in and out. Iteration 2, the partner dashboard, is planned in `docs/spec/iteration-2/` and being built milestone by milestone: M0 (foundations), M1 (sign in and see my cafes), M2 (list, staff and publish a cafe) and M3 (the counter board) are built. Nothing here is deployed yet. The sample cafes are fictional.
+Iteration 1 (foundations): see `docs/spec/01-product-scope.md` for what is in and out. Iteration 2, the partner dashboard, is planned in `docs/spec/iteration-2/` and being built milestone by milestone: M0 (foundations), M1 (sign in and see my cafes), M2 (list, staff and publish a cafe), M3 (the counter board), M4 (walk-ins, closures and the app-bookings switch) and M7 (deleting an account) are built. Nothing here is deployed yet. The sample cafes are fictional.
 
 ## Open decisions for the founder
 

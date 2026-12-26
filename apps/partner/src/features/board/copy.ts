@@ -16,7 +16,7 @@ import {
 
 import { isOffline, isSignedOutError } from '@/lib/errors';
 
-import { isWithinWeek, type Occupancy } from './floor';
+import { isWithinWeek, type Occupancy, type StationState } from './floor';
 import { MIN_SEARCH_LENGTH } from './search';
 
 /** Copy of the counter board (docs/spec/09-partner-app.md, The board). */
@@ -51,6 +51,50 @@ export const copy = {
   free: 'Free',
   outOfService: 'Out of service',
 
+  walkIn: 'Walk-in',
+  walkInLead: 'It starts now. How long do they play?',
+  more: 'More',
+  close: 'Close',
+  done: 'Done',
+  block: 'Block',
+  blocked: 'Blocked',
+  blockLead:
+    'Keeps stations for people who did not book in the app, or for a repair. The app stops selling them for that time.',
+  blockKind: 'What for',
+  start: 'Starts',
+  startNow: 'Now',
+  startLater: 'At another time',
+  startsAt: 'Day and time',
+  duration: 'For how long',
+  stations: 'Which stations',
+  stationsChosen: 'These',
+  stationsAny: 'Any that are free',
+  stationList: 'Stations',
+  takenThen: 'taken then',
+  seatCount: 'How many',
+  note: 'Note',
+  noteHint: 'For staff: no names or numbers.',
+  createBlock: 'Block',
+  stationTaken:
+    'Someone else took it a moment ago, so nothing was blocked. The board shows who has it.',
+  notEnoughFree: 'Not enough of these stations are free then, so nothing was blocked.',
+
+  extend: 'Extend',
+  extendLead: 'How much longer?',
+  extendTaken: 'Something else starts on the station before that. Nothing was changed.',
+  endNow: 'End now',
+  keep: 'Keep it',
+  cancelBooking: 'Cancel booking',
+  cancelBlock: 'Cancel block',
+  reason: 'Why is it cancelled?',
+  reasonHint:
+    'The founder sees this at once, to tell the player before they travel. No names or phone numbers.',
+  reasonLabel: 'Reason',
+
+  inTheWay: 'In the way',
+  loadingInTheWay: 'Looking for the bookings in the way',
+  nothingInTheWay: 'Nothing is in the way any more. Try again.',
+
   today: 'Today',
   nothingToday: 'Nothing booked today.',
   nothingLater: 'Nothing booked in the seven days after.',
@@ -83,6 +127,56 @@ export function statusLabel(booking: PartnerBooking, now: IsoInstant): string | 
   return status === 'confirmed' && booking.checkedInAt !== null
     ? 'Checked in'
     : STATUS_LABELS[status];
+}
+
+/** "PS5-01 and PS5-02". */
+export function stationLabels({ seats }: PartnerBooking): string {
+  return new Intl.ListFormat('en-IN', { type: 'conjunction' }).format(
+    seats.map(({ stationLabel }) => stationLabel),
+  );
+}
+
+export function walkInTitle(stationLabel: string): string {
+  return `Walk-in on ${stationLabel}`;
+}
+
+export function blockTitle(tierName: string): string {
+  return `Block: ${tierName}`;
+}
+
+/** "until 8:10 pm", under each length of a walk-in. */
+export function untilTime(endsAt: IsoInstant): string {
+  return `until ${formatIstTime(endsAt)}`;
+}
+
+/** Why the longer walk-ins are not on offer. */
+export function bookedFrom(startsAt: IsoInstant, now: IsoInstant): string {
+  return `The next booking on it starts ${formatWhen(startsAt, now)}.`;
+}
+
+/** "Phone or WhatsApp: STD-05 and STD-06, Sat 8:00 pm to 10:00 pm." */
+export function blockedMessage(block: PartnerBooking, now: IsoInstant): string {
+  const { startsAt, endsAt } = block;
+  return `${bookingName(block)}: ${stationLabels(block)}, ${formatWhen(startsAt, now)} to ${formatIstTime(endsAt)}.`;
+}
+
+/** Which one a button acts on, for someone who hears it without the card around it. */
+export function actionName(label: string, booking: PartnerBooking): string {
+  return booking.source === 'app'
+    ? `${label}: ${booking.code}`
+    : `${label}: ${bookingName(booking)}, ${stationLabels(booking)}`;
+}
+
+export function endQuestion(block: PartnerBooking): string {
+  return `End it now? ${stationLabels(block)} ${isOne(block) ? 'is' : 'are'} free at once.`;
+}
+
+export function cancelBlockQuestion(block: PartnerBooking): string {
+  return `Cancel this block? The app can sell ${stationLabels(block)} again.`;
+}
+
+function isOne({ seats }: PartnerBooking): boolean {
+  return seats.length === 1;
 }
 
 /** What staff call it: the code the player shows, or the kind of block. */
@@ -131,6 +225,18 @@ export function listedTotal({ totalPaise }: PartnerBooking): string {
 /** "In use until 8:30 pm, 9000A1". */
 export function inUse({ booking, endsAt }: Occupancy): string {
   return `In use until ${formatIstTime(endsAt)}, ${bookingName(booking)}`;
+}
+
+/** The station's state in words, which its colour only repeats. */
+export function stationState(state: StationState): string {
+  switch (state.kind) {
+    case 'free':
+      return copy.free;
+    case 'in_use':
+      return inUse(state.by);
+    case 'out_of_service':
+      return copy.outOfService;
+  }
 }
 
 /** "Next: 8:00 pm, Phone or WhatsApp". */

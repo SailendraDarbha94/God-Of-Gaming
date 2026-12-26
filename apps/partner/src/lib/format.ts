@@ -1,5 +1,6 @@
 import {
   formatIstDate,
+  formatIstTime,
   instantToIst,
   type CafeStatus,
   type IsoInstant,
@@ -26,4 +27,19 @@ export function formatFullDate(instant: IsoInstant): string {
 
 export function formatOnOff(isOn: boolean): string {
   return isOn ? 'On' : 'Off';
+}
+
+/** "Sat, 26 Dec, 10:00 am to 6:00 pm", with the second date where there is one. */
+export function formatPeriod({
+  startsAt,
+  endsAt,
+}: {
+  startsAt: IsoInstant;
+  endsAt: IsoInstant;
+}): string {
+  const isOneDay = instantToIst(startsAt).day === instantToIst(endsAt).day;
+  const end = isOneDay
+    ? formatIstTime(endsAt)
+    : `${formatIstDate(endsAt)}, ${formatIstTime(endsAt)}`;
+  return `${formatIstDate(startsAt)}, ${formatIstTime(startsAt)} to ${end}`;
 }

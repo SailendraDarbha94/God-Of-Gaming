@@ -1,4 +1,4 @@
-import type { IsoInstant } from '@gog/domain';
+import type { CounterBlockInput, IsoInstant } from '@gog/domain';
 import { describe, expect, it } from 'vitest';
 import { userIdForPhone } from '../auth/fixture-auth';
 import { FixtureBookingRepository } from '../booking/fixture-booking';
@@ -135,7 +135,7 @@ describe('FixtureListingRepository specifics', () => {
     const listing = new FixtureListingRepository({ world, session: signedIn(OPERATOR) });
     const held = await player.createHold(request);
     const week = world.cafe(request.cafeId).hours;
-    return { listing, player, held, week, moveTo: (instant: IsoInstant) => (now = instant) };
+    return { world, listing, player, held, week, moveTo: (instant: IsoInstant) => (now = instant) };
   }
 
   it('keeps the old hours when a booking would fall outside the new ones', async () => {
@@ -153,6 +153,40 @@ describe('FixtureListingRepository specifics', () => {
     const { listing, moveTo } = await booked();
     moveTo('2026-11-10T04:41:00Z');
     await expect(listing.setHours(request.cafeId, [])).resolves.toBeUndefined();
+  });
+
+  it('approves app bookings after a test booking at the counter, and takes that back', async () => {
+    const { world, listing, player, held } = await booked();
+    const cafe = () => partnerOf(world, OPERATOR).getCafe(request.cafeId);
+    const approvedAt = (await cafe()).appBookingsApprovedAt;
+    await listing.approveAppBookings(request.cafeId, true);
+    expect((await cafe()).appBookingsApprovedAt).toBe(approvedAt);
+    await listing.approveAppBookings(request.cafeId, false);
+    expect(await cafe()).toMatchObject({ appBookingsApprovedAt: null, appBookingsEnabled: false });
+
+    await player.confirm(held.id);
+    const stored = world.bookings.get(held.id);
+    if (stored === undefined) {
+      throw new Error('the booking is not in the world');
+    }
+    await expect(listing.approveAppBookings(request.cafeId, true)).rejects.toMatchObject({
+      code: 'not_ready',
+    });
+    stored.counter = { ...stored.counter, checkedInAt: START };
+    const counter = new FixtureCounterRepository({ world, session: signedIn(OPERATOR) });
+    await counter.complete(held.id);
+    await listing.approveAppBookings(request.cafeId, true);
+    expect(await cafe()).toMatchObject({ appBookingsApprovedAt: START, appBookingsEnabled: false });
+  });
+
+  it('says how many bookings keep a station in service, and from when', async () => {
+    const { listing, moveTo } = await booked();
+    await expect(listing.setStationActive(fixtureId(31101), false)).rejects.toMatchObject({
+      code: 'conflict',
+      message: 'station: 1 app booking(s) are on it, the first from 2026-11-17T15:30:00Z',
+    });
+    moveTo('2026-11-10T04:41:00Z');
+    await expect(listing.setStationActive(fixtureId(31101), false)).resolves.toBeUndefined();
   });
 
   it('never deletes a station or a tier that was booked', async () => {
@@ -251,6 +285,17 @@ describe('FixtureCounterRepository specifics', () => {
   const EVENING: IsoInstant = '2026-11-10T12:40:00Z';
   const CAFE_ID = fixtureId(301);
   const RANGE = { from: '2026-11-10T04:30:00Z', to: '2026-11-18T04:30:00Z' };
+  /** An hour on PS5-01 from now. */
+  const PS5_BLOCK: CounterBlockInput = {
+    cafeId: CAFE_ID,
+    tierId: fixtureId(313),
+    stationIds: [fixtureId(31301)],
+    seatCount: null,
+    startsAt: null,
+    durationMinutes: 60,
+    kind: 'walk_in',
+    note: null,
+  };
 
   function board(at = EVENING) {
     let now = at;
@@ -344,6 +389,96 @@ describe('FixtureCounterRepository specifics', () => {
     expect(await operator.bookerPhone(booked.id)).toBe(PLAYER);
     moveTo('2026-11-13T13:30:00Z');
     await expect(operator.bookerPhone(booked.id)).rejects.toMatchObject({ code: 'invalid_state' });
+  });
+
+  it('starts a walk-in at the current minute, on stations the app does not sell first', async () => {
+    const { world, staff } = await staffed('2026-11-10T12:40:42Z');
+    const operator = new FixtureListingRepository({ world, session: signedIn(OPERATOR) });
+    await operator.updateStation(fixtureId(31304), { label: 'PS5-04', isAppBookable: false });
+    const block = await staff.createBlock({ ...PS5_BLOCK, stationIds: null, seatCount: 2 });
+    expect(block).toMatchObject({
+      startsAt: '2026-11-10T12:40:00Z',
+      endsAt: '2026-11-10T13:40:00Z',
+      seats: [{ stationLabel: 'PS5-02' }, { stationLabel: 'PS5-04' }],
+    });
+    // PS5-01 is booked from 13:00, and the two above are taken.
+    await expect(
+      staff.createBlock({ ...PS5_BLOCK, stationIds: null, seatCount: 2 }),
+    ).rejects.toMatchObject({ code: 'not_enough_seats', message: 'only 1 free then' });
+    await expect(staff.createBlock(PS5_BLOCK)).rejects.toMatchObject({
+      code: 'not_enough_seats',
+      message: 'PS5-01 is taken then',
+    });
+  });
+
+  it('extends a block that ran out up to half an hour ago, and not beyond what is free', async () => {
+    const { staff, moveTo } = await staffed();
+    await expect(staff.createBlock({ ...PS5_BLOCK, durationMinutes: 15 })).resolves.toMatchObject({
+      endsAt: '2026-11-10T12:55:00Z',
+    });
+    const [block] = (await staff.listBookings(CAFE_ID, RANGE)).filter(
+      ({ tier, source }) => tier.id === PS5_BLOCK.tierId && source === 'counter',
+    );
+    const id = block?.id ?? '';
+    await expect(staff.extendBlock(id, 15)).rejects.toMatchObject({
+      code: 'not_enough_seats',
+      message: 'PS5-01 is taken from 2026-11-10T13:00:00Z',
+    });
+    for (const minutes of [0, 20, 255]) {
+      await expect(staff.extendBlock(id, minutes)).rejects.toMatchObject({ code: 'invalid_input' });
+    }
+    // The sample walk-in ends at 13:25.
+    moveTo('2026-11-10T13:55:00Z');
+    await expect(staff.extendBlock(fixtureId(910003), 45)).resolves.toMatchObject({
+      endsAt: '2026-11-10T14:10:00Z',
+    });
+    moveTo('2026-11-10T14:40:01Z');
+    await expect(staff.extendBlock(fixtureId(910003), 15)).rejects.toMatchObject({
+      code: 'invalid_state',
+    });
+  });
+
+  it('ends a checked-in booking, frees its stations, and counts it as the counter test', async () => {
+    const { world, staff } = await staffed();
+    const cafe = () => partnerOf(world, STAFF).getCafe(CAFE_ID);
+    expect((await cafe()).counterTestedAt).toBeNull();
+    const ended = await staff.complete(fixtureId(910002));
+    expect(ended).toMatchObject({ status: 'completed', closedAt: EVENING });
+    expect(ended.seats.map((seat) => seat.releasedAt)).toEqual([EVENING, EVENING, EVENING]);
+    expect((await cafe()).counterTestedAt).toBe(EVENING);
+    await expect(staff.cancelAsCafe(fixtureId(910002), 'Too late')).rejects.toMatchObject({
+      code: 'invalid_state',
+    });
+  });
+
+  it('cancels no booking that is at the stations, over, or a hold that lapsed', async () => {
+    const { staff, moveTo } = await staffed();
+    const refusals = (ids: number[]) =>
+      Promise.all(
+        ids.map((no) =>
+          expect(staff.cancelAsCafe(fixtureId(no), 'The power is out')).rejects.toMatchObject({
+            code: 'invalid_state',
+          }),
+        ),
+      );
+    await refusals([910002]);
+    moveTo('2026-11-10T15:00:00Z');
+    await refusals([910001, 910003, 910005]);
+  });
+
+  it('lists what a cafe cancelled until an hour after its start', async () => {
+    const { staff, operator, moveTo } = await staffed();
+    await staff.cancelAsCafe(fixtureId(910001), 'The power is out');
+    await staff.cancelAsCafe(fixtureId(910003), 'Left early');
+    const codes = async (hours: number) =>
+      (await operator.listCafeCancellations(hours)).map(({ code }) => code);
+    expect(await codes(24)).toEqual(['910001']);
+    // It was to start at 13:00.
+    moveTo('2026-11-10T13:59:59Z');
+    expect(await codes(24)).toEqual(['910001']);
+    expect(await codes(1)).toEqual([]);
+    moveTo('2026-11-10T14:00:00Z');
+    expect(await codes(24)).toEqual([]);
   });
 
   it('does not let a player cancel once the desk has checked them in', async () => {

@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  actionName,
+  blockedMessage,
   boardTitle,
+  bookedFrom,
+  cancelBlockQuestion,
   cancelledMessage,
+  endQuestion,
   formatSpan,
   inUse,
   listedTotal,
@@ -10,7 +15,7 @@ import {
   nextUp,
   statusLabel,
 } from './copy';
-import { at, booking, NOW } from './test-booking';
+import { at, booking, idOf, NOW } from './test-booking';
 
 const BOOKING = booking(1, { seatCount: 2, code: '9000A1' });
 const WALK_IN = booking(2, { source: 'counter', blockKind: 'walk_in', totalPaise: 0 });
@@ -53,6 +58,44 @@ describe("the board's sentences", () => {
 
   it('call the total what it is: the listed rate, which the cafe collects', () => {
     expect(listedTotal(BOOKING)).toBe('₹240 at the listed rate');
+  });
+});
+
+describe('what the counter reads around a block', () => {
+  const PHONE = booking(3, {
+    source: 'counter',
+    blockKind: 'phone',
+    startsAt: at(20),
+    seats: ['STD-05', 'STD-06'].map((stationLabel, index) => ({
+      stationId: idOf(405 + index),
+      stationLabel,
+      startsAt: at(20),
+      endsAt: at(22),
+      releasedAt: null,
+    })),
+  });
+
+  it('says which stations it got', () => {
+    expect(blockedMessage(PHONE, NOW)).toBe(
+      'Phone or WhatsApp: STD-05 and STD-06, Sat 8:00 pm to 10:00 pm.',
+    );
+  });
+
+  it('asks before it ends or cancels one, about one station or several', () => {
+    expect(endQuestion(WALK_IN)).toBe('End it now? PS5-01 is free at once.');
+    expect(endQuestion(PHONE)).toBe('End it now? STD-05 and STD-06 are free at once.');
+    expect(cancelBlockQuestion(PHONE)).toBe(
+      'Cancel this block? The app can sell STD-05 and STD-06 again.',
+    );
+  });
+
+  it('names a button by what it acts on: the code, or the block and its stations', () => {
+    expect(actionName('Cancel booking', BOOKING)).toBe('Cancel booking: 9000A1');
+    expect(actionName('Extend', WALK_IN)).toBe('Extend: Walk-in, PS5-01');
+  });
+
+  it('says why a longer walk-in is not on offer', () => {
+    expect(bookedFrom(at(20), NOW)).toBe('The next booking on it starts Sat 8:00 pm.');
   });
 });
 

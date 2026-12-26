@@ -1,7 +1,7 @@
 import type { PartnerTier } from '@gog/domain';
 import { describe, expect, it } from 'vitest';
 
-import { boardDays, floorOf, isWithinWeek } from './floor';
+import { boardDays, floorOf, isTakenDuring, isWithinWeek } from './floor';
 import { at, booking, HOURS, idOf, NOW } from './test-booking';
 
 const TIER: PartnerTier = {
@@ -88,6 +88,29 @@ describe('floorOf', () => {
     const tomorrow = booking(2, { startsAt: at(24 + 10) });
     expect(firstStation([tomorrow, pastMidnight]).next?.booking).toBe(pastMidnight);
     expect(firstStation([tomorrow]).next).toBeNull();
+  });
+
+  it('knows until when the station is free, though what follows is not today', () => {
+    const tomorrow = booking(1, { startsAt: at(24 + 10) });
+    expect(firstStation([tomorrow]).freeUntil).toBe(at(24 + 10));
+    expect(firstStation([]).freeUntil).toBeNull();
+  });
+});
+
+describe('isTakenDuring', () => {
+  const EVENING = { startsAt: at(19), endsAt: at(21) };
+
+  it('is about that station and that time only, which may touch', () => {
+    const playing = booking(1);
+    expect(isTakenDuring([playing], idOf(401), EVENING, NOW)).toBe(true);
+    expect(isTakenDuring([playing], idOf(402), EVENING, NOW)).toBe(false);
+    const after = { startsAt: at(21), endsAt: at(22) };
+    expect(isTakenDuring([playing], idOf(401), after, NOW)).toBe(false);
+  });
+
+  it('is over with the booking', () => {
+    const cancelled = booking(1, { status: 'cancelled' });
+    expect(isTakenDuring([cancelled], idOf(401), EVENING, NOW)).toBe(false);
   });
 });
 

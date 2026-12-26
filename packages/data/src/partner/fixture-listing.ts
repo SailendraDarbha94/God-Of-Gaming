@@ -1,27 +1,35 @@
 import {
+  appBookingsChecklist,
+  approvalChecklist,
   CAFE_BOOKING_RULES,
   isOpenDuring,
   LISTING_RULES,
   PartnerError,
   publishChecklist,
   Slug,
+  validateAppBookingRules,
   validateCafeDetails,
+  validateClosure,
   validateHours,
   validateNewCafe,
   validateStation,
   validateStationLabels,
   validateTier,
+  type AppBookingRulesInput,
   type Booking,
   type CafeDetailsInput,
   type CafeStatus,
+  type ClosureInput,
   type NewCafeInput,
   type OpeningHours,
   type PartnerArea,
+  type PartnerCafe,
   type PartnerRole,
   type StationInput,
   type TierInput,
   type Uuid,
 } from '@gog/domain';
+import { instantFromEpochMs } from '../columns';
 import { bengaluru } from '../fixtures/bengaluru';
 import { settle } from '../fixtures/settle';
 import {
@@ -34,6 +42,7 @@ import { accepted, FixturePartnerSource } from './fixture-source';
 import type { ListingRepository } from './repositories';
 
 const EDITORS: readonly PartnerRole[] = ['owner', 'operator'];
+const ANYONE_THERE: readonly PartnerRole[] = ['owner', 'staff', 'operator'];
 
 /** `partner_terms_acceptances.terms_version`: a date, then words. */
 const TERMS_VERSION = /^\d{4}-\d{2}-\d{2}(-[a-z0-9]+)*$/;
@@ -191,15 +200,9 @@ export class FixtureListingRepository extends FixturePartnerSource implements Li
     return settle(() => {
       const cafe = this.requireCafe(cafeId);
       const week = accepted(validateHours(hours));
-      const now = this.now();
-      this.world.expireHolds(now);
-      const outside = this.bookings().filter(
-        (booking) =>
-          booking.cafe.id === cafeId &&
-          (booking.status === 'confirmed' || booking.status === 'held') &&
-          Date.parse(booking.endsAt) > Date.parse(now) &&
-          !isOpenDuring(week, booking.startsAt, booking.endsAt),
-      );
+      const outside = this.world
+        .upcomingAppBookings(cafeId, this.now())
+        .filter((booking) => !isOpenDuring(week, booking.startsAt, booking.endsAt));
       if (outside.length > 0) {
         throw new PartnerError(
           'conflict',
@@ -246,7 +249,7 @@ export class FixtureListingRepository extends FixturePartnerSource implements Li
         throw new PartnerError('forbidden', 'only an operator publishes a cafe');
       }
       if (status === 'live') {
-        const missing = publishChecklist(this.world.partnerCafe(caller, cafeId, this.now()));
+        const missing = publishChecklist(this.partnerCafe(cafeId));
         if (missing.length > 0) {
           throw new PartnerError('not_ready', `not ready to be listed: ${missing.join(', ')}`);
         }
@@ -254,6 +257,128 @@ export class FixtureListingRepository extends FixturePartnerSource implements Li
       }
       cafe.status = status;
     });
+  }
+
+  setStationActive(stationId: Uuid, isActive: boolean): Promise<void> {
+    return settle(() => {
+      const { cafe, station } = this.requireStation(stationId, ANYONE_THERE);
+      const [first, ...others] = this.world
+        .upcomingAppBookings(cafe.id, this.now())
+        .filter((booking) =>
+          booking.seats.some((seat) => seat.stationId === stationId && seat.releasedAt === null),
+        )
+        .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+      if (!isActive && first !== undefined) {
+        throw new PartnerError(
+          'conflict',
+          `station: ${others.length + 1} app booking(s) are on it, the first from ${first.startsAt}`,
+        );
+      }
+      station.isActive = isActive;
+    });
+  }
+
+  setAppBookings(cafeId: Uuid, isEnabled: boolean): Promise<void> {
+    return settle(() => {
+      const cafe = this.requireCafe(cafeId, isEnabled ? EDITORS : ANYONE_THERE);
+      if (isEnabled) {
+        const missing = appBookingsChecklist(this.partnerCafe(cafeId));
+        if (missing.length > 0) {
+          throw new PartnerError('not_ready', `not ready for app bookings: ${missing.join(', ')}`);
+        }
+      }
+      cafe.appBookingsEnabled = isEnabled;
+    });
+  }
+
+  approveAppBookings(cafeId: Uuid, isApproved: boolean): Promise<void> {
+    return settle(() => {
+      const cafe = this.requireCafe(cafeId, ['operator']);
+      if (!isApproved) {
+        cafe.appBookingsApprovedAt = null;
+        cafe.appBookingsEnabled = false;
+        return;
+      }
+      if (cafe.appBookingsApprovedAt !== null) {
+        return;
+      }
+      const missing = approvalChecklist(this.partnerCafe(cafeId));
+      if (missing.length > 0) {
+        throw new PartnerError('not_ready', `not ready to be approved: ${missing.join(', ')}`);
+      }
+      cafe.appBookingsApprovedAt = this.now();
+    });
+  }
+
+  suspendCafe(cafeId: Uuid, isSuspended: boolean): Promise<void> {
+    return settle(() => {
+      const cafe = this.requireCafe(cafeId, ['operator']);
+      if (isSuspended === (cafe.suspendedAt !== null)) {
+        throw new PartnerError(
+          'invalid_state',
+          isSuspended ? 'the cafe is already suspended' : 'the cafe is not suspended',
+        );
+      }
+      cafe.suspendedAt = isSuspended ? this.now() : null;
+      if (isSuspended) {
+        cafe.appBookingsEnabled = false;
+        cafe.status = cafe.status === 'live' ? 'paused' : cafe.status;
+      }
+    });
+  }
+
+  setAppBookingRules(cafeId: Uuid, rules: AppBookingRulesInput): Promise<void> {
+    return settle(() => {
+      const cafe = this.requireCafe(cafeId);
+      const { noticeMinutes, noShowGraceMinutes } = accepted(validateAppBookingRules(rules));
+      cafe.appNoticeMinutes = noticeMinutes;
+      cafe.noShowGraceMinutes = noShowGraceMinutes;
+    });
+  }
+
+  addClosure(input: ClosureInput): Promise<Uuid> {
+    return settle(() => {
+      this.requireCafe(input.cafeId);
+      const now = this.now();
+      const { cafeId, startsAt, endsAt, note } = accepted(validateClosure(input, now));
+      const inTheWay = this.world
+        .upcomingAppBookings(cafeId, now)
+        .filter(
+          (booking) =>
+            Date.parse(booking.startsAt) < Date.parse(endsAt) &&
+            Date.parse(startsAt) < Date.parse(booking.endsAt),
+        );
+      if (inTheWay.length > 0) {
+        throw new PartnerError('conflict', `closure: ${inTheWay.length} app booking(s) overlap it`);
+      }
+      const id = this.world.nextId('closure');
+      this.world.closures.push({
+        id,
+        cafeId,
+        startsAt: instantFromEpochMs(Date.parse(startsAt)),
+        endsAt: instantFromEpochMs(Date.parse(endsAt)),
+        note,
+      });
+      return id;
+    });
+  }
+
+  removeClosure(closureId: Uuid): Promise<void> {
+    return settle(() => {
+      const caller = this.requireCaller();
+      const index = this.world.closures.findIndex((closure) => closure.id === closureId);
+      const closure = this.world.closures[index];
+      if (closure === undefined) {
+        throw new PartnerError('not_found', 'closure not found');
+      }
+      this.world.requireCafeRole(caller, closure.cafeId, EDITORS);
+      this.world.closures.splice(index, 1);
+    });
+  }
+
+  /** The cafe as the caller's screens see it, for the checklists the database shares with them. */
+  private partnerCafe(cafeId: Uuid): PartnerCafe {
+    return this.world.partnerCafe(this.requireCaller(), cafeId, this.now());
   }
 
   private requireCafe(cafeId: Uuid, roles = EDITORS): FixtureCafe {
@@ -272,13 +397,13 @@ export class FixtureListingRepository extends FixturePartnerSource implements Li
     return located;
   }
 
-  private requireStation(stationId: Uuid): LocatedStation {
+  private requireStation(stationId: Uuid, roles = EDITORS): LocatedStation {
     const caller = this.requireCaller();
     const located = this.world.locateStation(stationId);
     if (located === null) {
       throw new PartnerError('not_found', 'station not found');
     }
-    this.world.requireCafeRole(caller, located.cafe.id, EDITORS);
+    this.world.requireCafeRole(caller, located.cafe.id, roles);
     return located;
   }
 

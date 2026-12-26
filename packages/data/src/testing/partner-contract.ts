@@ -4,9 +4,11 @@ import {
   instantToIst,
   istToInstant,
   PARTNER_TERMS_VERSION,
+  type AvailabilitySlot,
   type Booking,
   type CafeDetailsInput,
   type CafeStatus,
+  type CounterBlockInput,
   type IsoInstant,
   type OpeningHours,
   type PartnerBooking,
@@ -52,6 +54,10 @@ const LEVEL_UP_ID = fixtureId(307);
 const UNKNOWN_ID = fixtureId(999);
 const STANDARD_PC_ID = fixtureId(371);
 const PS5_LOUNGE_ID = fixtureId(313);
+const PS5_01_ID = fixtureId(31301);
+const PS5_02_ID = fixtureId(31302);
+
+const MINUTES_PER_DAY = 24 * 60;
 
 /** A test number nobody signs in with (spec 08). */
 const INVITED_PHONE = '+919999800021';
@@ -183,8 +189,9 @@ function station(
  * The behaviour both `PartnerRepositories` implementations share (ADR 0012), stated against the sample
  * data and test numbers of spec 08. On a Supabase stack it also proves that GoTrue's tokens carry the
  * sign-in method in the shape `is_otp_session` reads: if they did not, no persona would see a cafe. The
- * stack must be seeded and its operator number inserted (README). Every case that writes works on Level
- * Up Lounge, which the public never sees, and puts back what it changed.
+ * stack must be seeded and its operator number inserted (README). A case that writes works on Level Up
+ * Lounge, which the public never sees, or where it needs a cafe the app sells, on Pixel Den eight days
+ * ahead; and it puts back what it changed.
  */
 export function describePartnerRepositories(name: string, factory: PartnerHarnessFactory): void {
   describe(name, () => {
@@ -217,6 +224,19 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
       const cafes = await personas[persona].partner.partner.listMyCafes();
       return cafes.map((cafe) => [cafe.name, cafe.status, cafe.role]);
     }
+
+    /** A time in IST eight days ahead, where no other suite books and Pixel Den is open all afternoon. */
+    const dayEightAt = (hours: number): IsoInstant =>
+      istToInstant(addDays(instantToIst(personas.now()).day, 8), hours * 60);
+    /** Hours of Pixel Den's PS5 Lounge on that day, as the player app sees them. */
+    const ps5Slots = (day = instantToIst(dayEightAt(0)).day): Promise<AvailabilitySlot[]> =>
+      personas.stranger.booking.getAvailability({
+        tierId: PS5_LOUNGE_ID,
+        day,
+        durationMinutes: 60,
+      });
+    const freeAt = async (startsAt: IsoInstant): Promise<number | undefined> =>
+      (await ps5Slots()).find((slot) => slot.startsAt === startsAt)?.freeSeats;
 
     describe('listMyCafes', () => {
       it('gives the owner both cafes, the draft included', async () => {
@@ -687,14 +707,12 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
     });
 
     describe('counter', () => {
-      /** Pixel Den's PS5 Lounge eight days ahead at 13:00 IST, where no other suite books. */
       const book = async (): Promise<Booking> => {
-        const day = addDays(instantToIst(personas.now()).day, 8);
         const { booking } = personas.stranger;
         const held = await booking.createHold({
           cafeId: PIXEL_DEN_ID,
           tierId: PS5_LOUNGE_ID,
-          startsAt: istToInstant(day, 13 * 60),
+          startsAt: dayEightAt(13),
           durationMinutes: 60,
           seatCount: 2,
           playerCount: 5,
@@ -858,19 +876,349 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
       });
     });
 
+    describe('counter blocks', () => {
+      /** A walk-in on PS5-02 from 15:00 for an hour, eight days ahead. */
+      const walkIn = (): CounterBlockInput => ({
+        cafeId: PIXEL_DEN_ID,
+        tierId: PS5_LOUNGE_ID,
+        stationIds: [PS5_02_ID],
+        seatCount: null,
+        startsAt: dayEightAt(15),
+        durationMinutes: 60,
+        kind: 'walk_in',
+        note: null,
+      });
+      const refused = (action: Promise<unknown>, code: PartnerErrorCode): Promise<void> =>
+        expect(action).rejects.toMatchObject({ name: 'PartnerError', code });
+
+      it('takes a station off sale, for longer, and puts it back when it ends', async () => {
+        const { counter } = personas.staff.partner;
+        const [at15, at16] = [dayEightAt(15), dayEightAt(16)];
+        expect([await freeAt(at15), await freeAt(at16)]).toEqual([4, 4]);
+        const block = await counter.createBlock({ ...walkIn(), note: ' Two pads ' });
+        try {
+          expect(block).toEqual({
+            id: block.id,
+            code: block.id.slice(-6).toUpperCase(),
+            cafe: { id: PIXEL_DEN_ID, name: 'Pixel Den' },
+            tier: { id: PS5_LOUNGE_ID, name: 'PS5 Lounge', kind: 'ps5' },
+            source: 'counter',
+            blockKind: 'walk_in',
+            note: 'Two pads',
+            status: 'confirmed',
+            startsAt: at15,
+            endsAt: at16,
+            seatCount: 1,
+            playerCount: null,
+            hourlyRatePaise: 0,
+            totalPaise: 0,
+            holdExpiresAt: null,
+            createdAt: block.createdAt,
+            acknowledgedAt: block.createdAt,
+            checkedInAt: null,
+            closedAt: null,
+            cancelReason: null,
+            noShowGraceMinutes: null,
+            seats: [
+              {
+                stationId: PS5_02_ID,
+                stationLabel: 'PS5-02',
+                startsAt: at15,
+                endsAt: at16,
+                releasedAt: null,
+              },
+            ],
+          });
+          expect([await freeAt(at15), await freeAt(at16)]).toEqual([3, 4]);
+          await refused(counter.createBlock(walkIn()), 'not_enough_seats');
+
+          const longer = await counter.extendBlock(block.id, 60);
+          expect(longer).toMatchObject({ id: block.id, endsAt: dayEightAt(17) });
+          expect([await freeAt(at15), await freeAt(at16)]).toEqual([3, 3]);
+        } finally {
+          const ended = await counter.complete(block.id);
+          expect(ended.status).toBe('completed');
+          expect(ended.closedAt).not.toBeNull();
+        }
+        expect([await freeAt(at15), await freeAt(at16)]).toEqual([4, 4]);
+        await refused(counter.complete(block.id), 'invalid_state');
+        await refused(counter.extendBlock(block.id, 60), 'invalid_state');
+      });
+
+      it('is not extended into the booking of a player', async () => {
+        const { staff, stranger } = personas;
+        const block = await staff.partner.counter.createBlock({
+          ...walkIn(),
+          stationIds: null,
+          seatCount: 1,
+        });
+        const held = await stranger.booking.createHold({
+          cafeId: PIXEL_DEN_ID,
+          tierId: PS5_LOUNGE_ID,
+          startsAt: dayEightAt(16),
+          durationMinutes: 60,
+          seatCount: 4,
+          playerCount: 4,
+        });
+        try {
+          await refused(staff.partner.counter.extendBlock(block.id, 15), 'not_enough_seats');
+          await refused(staff.partner.counter.extendBlock(held.id, 15), 'invalid_state');
+          await refused(staff.partner.counter.complete(held.id), 'invalid_state');
+        } finally {
+          await stranger.booking.cancel(held.id);
+          const cancelled = await staff.partner.counter.cancelAsCafe(block.id, null);
+          expect(cancelled).toMatchObject({ status: 'cancelled', cancelReason: null });
+        }
+        expect(await freeAt(dayEightAt(15))).toBe(4);
+      });
+
+      it('refuses input that breaks a rule', async () => {
+        const { counter } = personas.staff.partner;
+        for (const change of [
+          { seatCount: 1 },
+          { stationIds: null },
+          { stationIds: [UNKNOWN_ID] },
+          { tierId: STANDARD_PC_ID },
+          { durationMinutes: 20 },
+          { startsAt: addMinutes(personas.now(), -10) },
+          { note: 'Rahul 98765 43210' },
+        ]) {
+          await refused(counter.createBlock({ ...walkIn(), ...change }), 'invalid_input');
+        }
+        expect(await freeAt(dayEightAt(15))).toBe(4);
+      });
+
+      it('is for the people of the cafe', async () => {
+        const { owner, stranger } = personas;
+        await refused(stranger.partner.counter.createBlock(walkIn()), 'not_found');
+        const block = await owner.partner.counter.createBlock(walkIn());
+        try {
+          const { counter } = stranger.partner;
+          await refused(counter.extendBlock(block.id, 15), 'not_found');
+          await refused(counter.complete(block.id), 'not_found');
+          await refused(counter.cancelAsCafe(block.id, null), 'not_found');
+          await refused(counter.cancelAsCafe(UNKNOWN_ID, null), 'not_found');
+        } finally {
+          await owner.partner.counter.cancelAsCafe(block.id, null);
+        }
+      });
+
+      it('cancels the booking of a player with a reason, which the founder then sees', async () => {
+        const { operator, owner, staff, stranger } = personas;
+        const held = await stranger.booking.createHold({
+          cafeId: PIXEL_DEN_ID,
+          tierId: PS5_LOUNGE_ID,
+          startsAt: dayEightAt(15),
+          durationMinutes: 60,
+          seatCount: 1,
+          playerCount: 1,
+        });
+        await stranger.booking.confirm(held.id);
+        const { counter } = staff.partner;
+        try {
+          for (const reason of [null, ' ', 'no', 'Call 98765 43210']) {
+            await refused(counter.cancelAsCafe(held.id, reason), 'invalid_input');
+          }
+        } finally {
+          const cancelled = await counter.cancelAsCafe(held.id, ' The power is out ');
+          expect(cancelled).toMatchObject({
+            status: 'cancelled',
+            cancelReason: 'The power is out',
+          });
+          expect(cancelled.seats.every((seat) => seat.releasedAt !== null)).toBe(true);
+        }
+        await refused(counter.cancelAsCafe(held.id, 'The power is out'), 'invalid_state');
+        const mine = await stranger.booking.listMine();
+        expect(mine.find((booking) => booking.id === held.id)?.status).toBe('cancelled');
+
+        const seen = await operator.partner.counter.listCafeCancellations(24);
+        expect(seen.find((booking) => booking.id === held.id)).toMatchObject({
+          cancelReason: 'The power is out',
+        });
+        await refused(owner.partner.counter.listCafeCancellations(24), 'forbidden');
+        for (const hours of [0, 169]) {
+          await refused(operator.partner.counter.listCafeCancellations(hours), 'invalid_input');
+        }
+      });
+    });
+
+    describe('app-booking settings', () => {
+      const refused = (action: Promise<unknown>, code: PartnerErrorCode): Promise<void> =>
+        expect(action).rejects.toMatchObject({ name: 'PartnerError', code });
+      const holdPs5 = (startsAt: IsoInstant): Promise<Booking> =>
+        personas.stranger.booking.createHold({
+          cafeId: PIXEL_DEN_ID,
+          tierId: PS5_LOUNGE_ID,
+          startsAt,
+          durationMinutes: 60,
+          seatCount: 1,
+          playerCount: 1,
+        });
+
+      it('lets staff stop app bookings, and the owner take them again', async () => {
+        const { owner, staff } = personas;
+        await staff.partner.listing.setAppBookings(PIXEL_DEN_ID, false);
+        try {
+          expect((await staff.partner.partner.getCafe(PIXEL_DEN_ID)).appBookingsEnabled).toBe(
+            false,
+          );
+          expect(await ps5Slots()).toEqual([]);
+          await expect(holdPs5(dayEightAt(15))).rejects.toMatchObject({
+            code: 'cafe_not_bookable',
+          });
+          await refused(staff.partner.listing.setAppBookings(PIXEL_DEN_ID, true), 'forbidden');
+        } finally {
+          await owner.partner.listing.setAppBookings(PIXEL_DEN_ID, true);
+        }
+        expect(await freeAt(dayEightAt(15))).toBe(4);
+      });
+
+      it("sells no start inside the cafe's notice", async () => {
+        const { listing } = personas.owner.partner;
+        const today = instantToIst(personas.now()).day;
+        const withinADay = async () => {
+          const until = Date.parse(addMinutes(personas.now(), MINUTES_PER_DAY));
+          const slots = [...(await ps5Slots(today)), ...(await ps5Slots(addDays(today, 1)))];
+          return slots.filter((slot) => Date.parse(slot.startsAt) < until);
+        };
+        expect((await withinADay()).some((slot) => slot.freeSeats > 0)).toBe(true);
+        await listing.setAppBookingRules(PIXEL_DEN_ID, {
+          noticeMinutes: MINUTES_PER_DAY,
+          noShowGraceMinutes: 20,
+        });
+        try {
+          expect((await withinADay()).every((slot) => slot.freeSeats === 0)).toBe(true);
+          expect(await freeAt(dayEightAt(15))).toBe(4);
+          expect(await personas.staff.partner.partner.getCafe(PIXEL_DEN_ID)).toMatchObject({
+            appNoticeMinutes: MINUTES_PER_DAY,
+            noShowGraceMinutes: 20,
+          });
+        } finally {
+          await listing.setAppBookingRules(PIXEL_DEN_ID, {
+            noticeMinutes: 30,
+            noShowGraceMinutes: 15,
+          });
+        }
+        for (const rules of [
+          { noticeMinutes: 45, noShowGraceMinutes: 15 },
+          { noticeMinutes: 30, noShowGraceMinutes: 61 },
+        ]) {
+          await refused(listing.setAppBookingRules(PIXEL_DEN_ID, rules), 'invalid_input');
+        }
+      });
+
+      it('sells nothing during a closure, until it is removed', async () => {
+        const { owner, staff } = personas;
+        const closure = {
+          cafeId: PIXEL_DEN_ID,
+          startsAt: dayEightAt(15),
+          endsAt: dayEightAt(17),
+          note: ' Private party ',
+        };
+        const id = await owner.partner.listing.addClosure(closure);
+        try {
+          expect((await staff.partner.partner.getCafe(PIXEL_DEN_ID)).closures).toEqual([
+            {
+              id,
+              startsAt: closure.startsAt,
+              endsAt: closure.endsAt,
+              note: 'Private party',
+            },
+          ]);
+          const free = await Promise.all([14, 15, 16, 17].map((hour) => freeAt(dayEightAt(hour))));
+          expect(free).toEqual([4, 0, 0, 4]);
+          await expect(holdPs5(dayEightAt(15))).rejects.toMatchObject({ code: 'outside_hours' });
+          await refused(staff.partner.listing.removeClosure(id), 'forbidden');
+        } finally {
+          await owner.partner.listing.removeClosure(id);
+        }
+        expect(await freeAt(dayEightAt(15))).toBe(4);
+        await refused(owner.partner.listing.removeClosure(id), 'not_found');
+        await refused(
+          owner.partner.listing.addClosure({ ...closure, endsAt: closure.startsAt }),
+          'invalid_input',
+        );
+      });
+
+      it('keeps a station and a day that a player has booked', async () => {
+        const { owner, staff } = personas;
+        const held = await holdPs5(dayEightAt(15));
+        const closure = {
+          cafeId: PIXEL_DEN_ID,
+          startsAt: dayEightAt(14),
+          endsAt: dayEightAt(18),
+          note: null,
+        };
+        try {
+          expect(held.seats.map((seat) => seat.stationId)).toEqual([PS5_01_ID]);
+          await refused(staff.partner.listing.setStationActive(PS5_01_ID, false), 'conflict');
+          await refused(owner.partner.listing.addClosure(closure), 'conflict');
+        } finally {
+          await staff.partner.counter.cancelAsCafe(held.id, 'The console is broken');
+        }
+        await staff.partner.listing.setStationActive(PS5_01_ID, false);
+        try {
+          expect(await freeAt(dayEightAt(15))).toBe(3);
+        } finally {
+          await staff.partner.listing.setStationActive(PS5_01_ID, true);
+        }
+        expect(await freeAt(dayEightAt(15))).toBe(4);
+        await owner.partner.listing.removeClosure(await owner.partner.listing.addClosure(closure));
+      });
+
+      it('leaves approval and suspension to the founder, and settings to the owner', async () => {
+        const calls = (persona: PersonaName) => {
+          const { listing } = personas[persona].partner;
+          return {
+            founder: [
+              () => listing.approveAppBookings(PIXEL_DEN_ID, true),
+              () => listing.suspendCafe(PIXEL_DEN_ID, true),
+            ],
+            owner: [
+              () =>
+                listing.setAppBookingRules(PIXEL_DEN_ID, {
+                  noticeMinutes: 30,
+                  noShowGraceMinutes: 15,
+                }),
+              () =>
+                listing.addClosure({
+                  cafeId: PIXEL_DEN_ID,
+                  startsAt: dayEightAt(15),
+                  endsAt: dayEightAt(17),
+                  note: null,
+                }),
+            ],
+          };
+        };
+        for (const call of [...calls('staff').founder, ...calls('staff').owner]) {
+          await refused(call(), 'forbidden');
+        }
+        for (const call of calls('owner').founder) {
+          await refused(call(), 'forbidden');
+        }
+        for (const call of [...calls('stranger').founder, ...calls('stranger').owner]) {
+          await refused(call(), 'not_found');
+        }
+        const { listing } = personas.stranger.partner;
+        await refused(listing.setAppBookings(PIXEL_DEN_ID, false), 'not_found');
+        await refused(listing.setStationActive(PS5_01_ID, false), 'not_found');
+        // Approving an approved cafe, and lifting a suspension it does not have.
+        const founder = personas.operator.partner.listing;
+        await founder.approveAppBookings(PIXEL_DEN_ID, true);
+        await refused(founder.suspendCafe(PIXEL_DEN_ID, false), 'invalid_state');
+      });
+    });
+
     describe('publishing', () => {
-      /** Eight days ahead at 13:00 IST, when Level Up Lounge is open every day. */
-      const holdAtLevelUp = () => {
-        const day = addDays(instantToIst(personas.now()).day, 8);
-        return personas.stranger.booking.createHold({
+      const holdAtLevelUp = () =>
+        personas.stranger.booking.createHold({
           cafeId: LEVEL_UP_ID,
           tierId: STANDARD_PC_ID,
-          startsAt: istToInstant(day, 13 * 60),
+          startsAt: dayEightAt(13),
           durationMinutes: 60,
           seatCount: 1,
           playerCount: null,
         });
-      };
 
       it('takes no booking at a cafe nobody has listed', async () => {
         await expect(holdAtLevelUp()).rejects.toMatchObject({
@@ -919,6 +1267,39 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
         });
 
         await owner.partner.listing.setStatus(LEVEL_UP_ID, 'paused');
+        await owner.partner.listing.setStatus(LEVEL_UP_ID, 'live');
+        expect(await owner.partner.partner.getCafe(LEVEL_UP_ID)).toEqual(listed);
+
+        // Listed, but not approved: only the founder can switch app bookings on, for the test booking.
+        const notReady = (action: Promise<unknown>, message: string) =>
+          expect(action).rejects.toMatchObject({ code: 'not_ready', message });
+        await notReady(
+          owner.partner.listing.setAppBookings(LEVEL_UP_ID, true),
+          'not ready for app bookings: approved',
+        );
+        await notReady(
+          operator.partner.listing.approveAppBookings(LEVEL_UP_ID, true),
+          'not ready to be approved: counter_test',
+        );
+        await operator.partner.listing.setAppBookings(LEVEL_UP_ID, true);
+        const held = await holdAtLevelUp();
+        await personas.stranger.booking.cancel(held.id);
+
+        await operator.partner.listing.suspendCafe(LEVEL_UP_ID, true);
+        expect(await owner.partner.partner.getCafe(LEVEL_UP_ID)).toMatchObject({
+          status: 'paused',
+          appBookingsEnabled: false,
+          suspendedAt: personas.now(),
+        });
+        await notReady(
+          owner.partner.listing.setStatus(LEVEL_UP_ID, 'live'),
+          'not ready to be listed: not_suspended',
+        );
+        await notReady(
+          operator.partner.listing.setAppBookings(LEVEL_UP_ID, true),
+          'not ready for app bookings: listed, not_suspended',
+        );
+        await operator.partner.listing.suspendCafe(LEVEL_UP_ID, false);
         await owner.partner.listing.setStatus(LEVEL_UP_ID, 'live');
         expect(await owner.partner.partner.getCafe(LEVEL_UP_ID)).toEqual(listed);
       });

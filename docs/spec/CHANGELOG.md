@@ -2,6 +2,21 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-26 — Iteration 2, M4: walk-ins, closures and the app-bookings switch
+
+What the app sells of a cafe now follows what happens at its counter (ADR 0016).
+
+- `supabase/migrations/20261117121900_app_booking_settings.sql`, `20261117122000_counter_blocks.sql` — the twelve functions of the plan (`iteration-2/03-database.md`), with its names and error codes. `supabase/tests/001_schema.sql`, `009_counter.sql` and `010_app_inventory.sql` hold them to it.
+- `packages/domain` — the counter's rules in `COUNTER_RULES`, `counterActions`, `appBookingsChecklist`, `approvalChecklist`, and the validators of a block, a closure, the booking rules and a cancellation. `formatDuration` moves here from the player app, because both apps show lengths now.
+- `packages/data` — the matching methods of `ListingRepository` and `CounterRepository` in both implementations, and their contract cases.
+- `apps/partner` — walk-ins, blocks and stations out of service on the board, Settings, the suspension on the preview, "Cancelled by the cafe" on `/ops`; `e2e/smoke.spec.ts` puts a walk-in on a station in two taps, the step M3 left.
+- `docs/spec/02-domain-model.md`, `03-database.md`, `04-packages.md`, `09-partner-app.md`, `README.md` — the same; what was decided on the way is in `09-partner-app.md`, Status.
+- More exact than the plan: a stranger gets `GG007` and not `GG010` from the two operator functions that take a cafe, as from every other function that does; a null switch is `GG011`; `add_cafe_closure` locks the cafe's row before its tiers, so no tier appears in between, and ignores bookings that have ended; extending a block frees lapsed holds first, as making one does; a hold that has lapsed cannot be cancelled by the cafe (`GG008`); approving an approved cafe writes no audit row.
+- Differs from the plan (`iteration-2/04-packages.md`, `05-partner-app.md`): `counterActions` takes no cafe until M5 needs its grace period, and offers to end a block only while it runs; `validateCafeCancellation` is new; "Block" and "Out of service" are one tap further than "Walk-in", because three buttons do not fit a row at 360 px; the bookings that stand in the way of a change are read for as far ahead as the app sells, not from the board's eight days.
+- Fixed on the way: on sample data, new opening hours were refused for a counter block outside them, where the database counts app bookings only.
+- Evidence (26 December): all pgTAP files pass, 927 tests together with account deletion's below, and the contract suites pass on fixtures and, twice in a row, against the pinned CLI's stack. `pnpm check` and the partner app's end-to-end tests pass. In Chromium at 360 by 800 and 1,366 by 768, on sample data: a walk-in, the other blocks, extending, ending, cancelling, a station out of service with a booking on it, every setting, a closure over a booking, a suspension and the founder's list, with no horizontal scroll and the keyboard's focus never lost.
+- Not done: no new cafe can be approved for app bookings before M5, because the approval needs a booking that was checked in. The player does not see the cafe's reason before M5 either. The screens were not run against a stack, a screen reader or a real phone (`iteration-2/06-verification.md`).
+
 ## 2026-12-26 — Iteration 2, M7: deleting an account, and the player privacy notice
 
 Built alongside M4, as the plan allows. The stores require it before the player app is public (L5).
