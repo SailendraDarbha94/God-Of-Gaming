@@ -1,6 +1,8 @@
 import type {
+  AppBookingRulesInput,
   CafeDetailsInput,
   CafeStatus,
+  ClosureInput,
   NewCafeInput,
   OpeningHours,
   Slug,
@@ -161,6 +163,77 @@ export class SupabaseListingRepository implements ListingRepository {
     });
     if (error !== null) {
       throw partnerFailure('set_cafe_status', error);
+    }
+  }
+
+  async setStationActive(stationId: Uuid, isActive: boolean): Promise<void> {
+    const { error } = await this.client.rpc('set_station_active', {
+      p_station_id: stationId,
+      p_is_active: isActive,
+    });
+    if (error !== null) {
+      throw partnerFailure('set_station_active', error);
+    }
+  }
+
+  async setAppBookings(cafeId: Uuid, isEnabled: boolean): Promise<void> {
+    const { error } = await this.client.rpc('set_app_bookings', {
+      p_cafe_id: cafeId,
+      p_enabled: isEnabled,
+    });
+    if (error !== null) {
+      throw partnerFailure('set_app_bookings', error);
+    }
+  }
+
+  async approveAppBookings(cafeId: Uuid, isApproved: boolean): Promise<void> {
+    const { error } = await this.client.rpc('operator_approve_app_bookings', {
+      p_cafe_id: cafeId,
+      p_approved: isApproved,
+    });
+    if (error !== null) {
+      throw partnerFailure('operator_approve_app_bookings', error);
+    }
+  }
+
+  async suspendCafe(cafeId: Uuid, isSuspended: boolean): Promise<void> {
+    const { error } = await this.client.rpc('operator_suspend_cafe', {
+      p_cafe_id: cafeId,
+      p_suspended: isSuspended,
+    });
+    if (error !== null) {
+      throw partnerFailure('operator_suspend_cafe', error);
+    }
+  }
+
+  async setAppBookingRules(cafeId: Uuid, rules: AppBookingRulesInput): Promise<void> {
+    const { error } = await this.client.rpc('set_app_booking_rules', {
+      p_cafe_id: cafeId,
+      p_notice_minutes: rules.noticeMinutes,
+      p_no_show_grace_minutes: rules.noShowGraceMinutes,
+    });
+    if (error !== null) {
+      throw partnerFailure('set_app_booking_rules', error);
+    }
+  }
+
+  async addClosure(input: ClosureInput): Promise<Uuid> {
+    const { data, error } = await this.client.rpc('add_cafe_closure', {
+      p_cafe_id: input.cafeId,
+      p_starts_at: input.startsAt,
+      p_ends_at: input.endsAt,
+      ...(input.note === null ? {} : { p_note: input.note }),
+    });
+    if (error !== null) {
+      throw partnerFailure('add_cafe_closure', error);
+    }
+    return parseOrThrow(Uuid, data, 'add_cafe_closure result');
+  }
+
+  async removeClosure(closureId: Uuid): Promise<void> {
+    const { error } = await this.client.rpc('remove_cafe_closure', { p_closure_id: closureId });
+    if (error !== null) {
+      throw partnerFailure('remove_cafe_closure', error);
     }
   }
 }

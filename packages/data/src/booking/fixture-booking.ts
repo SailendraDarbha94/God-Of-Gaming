@@ -111,7 +111,7 @@ export class FixtureBookingRepository implements BookingRepository {
         !this.world.isClosedDuring(cafe.id, startsAt, endsAt);
       return {
         startsAt,
-        freeSeats: isOnSale ? this.freeStations(stations, startsAt, endsAt).length : 0,
+        freeSeats: isOnSale ? this.world.freeStations(stations, startsAt, endsAt).length : 0,
       };
     });
   }
@@ -180,10 +180,9 @@ export class FixtureBookingRepository implements BookingRepository {
       throw new BookingError('limit_reached', 'too many upcoming bookings');
     }
 
-    const stations = this.freeStations(bookableStations(tier), startsAt, endsAt).slice(
-      0,
-      seatCount,
-    );
+    const stations = this.world
+      .freeStations(bookableStations(tier), startsAt, endsAt)
+      .slice(0, seatCount);
     if (stations.length < seatCount) {
       throw new BookingError('not_enough_seats', 'not enough free seats');
     }
@@ -281,26 +280,6 @@ export class FixtureBookingRepository implements BookingRepository {
   /** Before `now()` plus the cafe's notice, so every past start too. */
   private isInsideNotice(cafe: FixtureCafe, startsAt: IsoInstant): boolean {
     return Date.parse(startsAt) < Date.parse(addMinutes(this.now(), cafe.appNoticeMinutes));
-  }
-
-  private freeStations(stations: Station[], startsAt: IsoInstant, endsAt: IsoInstant): Station[] {
-    const startMs = Date.parse(startsAt);
-    const endMs = Date.parse(endsAt);
-    return stations.filter((station) => !this.isStationTaken(station.id, startMs, endMs));
-  }
-
-  /** An unreleased seat on the station whose booking range overlaps `[start, end)`. */
-  private isStationTaken(stationId: Uuid, startMs: number, endMs: number): boolean {
-    for (const { booking } of this.world.bookings.values()) {
-      const overlaps = Date.parse(booking.startsAt) < endMs && startMs < Date.parse(booking.endsAt);
-      if (
-        overlaps &&
-        booking.seats.some((seat) => seat.stationId === stationId && seat.releasedAt === null)
-      ) {
-        return true;
-      }
-    }
-    return false;
   }
 }
 
