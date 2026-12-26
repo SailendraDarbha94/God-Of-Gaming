@@ -38,10 +38,19 @@ export default function PrivacyPage() {
             <li>Your phone number, to sign you in with a one-time code.</li>
             <li>A display name, if you choose to set one.</li>
             <li>
-              The bookings you make: cafe, station tier, time, number of seats and status, shared
-              with that cafe so it can seat you.
+              The bookings you make: cafe, station tier, stations, time, number of seats, status and
+              what they come to at the cafe&apos;s listed rate.
             </li>
           </ul>
+          <p>
+            The cafe receives each booking made with it, under a short code, so it can seat you. It
+            does not get your name or your phone number from us: you show the code at the counter.
+          </p>
+          <p>
+            We may contact you on your phone number about a booking, for example if the cafe has to
+            cancel it. We can look the number up from when you book until 24 hours after the booking
+            ends, and every look is recorded.
+          </p>
           <p>
             Nothing else is collected, and nothing is sold or shared for advertising. Before launch
             this page will set out retention periods, how to delete your account and the consent
