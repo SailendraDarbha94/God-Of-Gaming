@@ -1,6 +1,6 @@
 -- 001: the schema exists as docs/spec/03-database.md describes it.
 begin;
-select plan(199);
+select plan(207);
 
 -- Enums
 select has_enum('public', 'station_kind', 'enum station_kind exists');
@@ -208,6 +208,14 @@ from (values
   ('authenticated', 'public.cafe_cancel_booking(uuid, text)', true),
   ('anon',          'public.operator_cafe_cancellations(integer)', false),
   ('authenticated', 'public.operator_cafe_cancellations(integer)', true),
+  ('anon',          'public.check_in_booking(uuid)', false),
+  ('authenticated', 'public.check_in_booking(uuid)', true),
+  ('anon',          'public.mark_no_show(uuid)', false),
+  ('authenticated', 'public.mark_no_show(uuid)', true),
+  ('anon',          'public.move_booking_seat(uuid, uuid, uuid)', false),
+  ('authenticated', 'public.move_booking_seat(uuid, uuid, uuid)', true),
+  ('anon',          'public.settle_finished_bookings()', false),
+  ('authenticated', 'public.settle_finished_bookings()', false),
   ('anon',          'public.delete_my_account()', false),
   ('authenticated', 'public.delete_my_account()', true)
 ) as t(r, f, expected);
@@ -288,6 +296,7 @@ select is(
     'add_stations(uuid,text[])',
     'cafe_cancel_booking(uuid,text)',
     'cancel_booking(uuid)',
+    'check_in_booking(uuid)',
     'complete_booking(uuid)',
     'confirm_booking(uuid)',
     'create_booking(uuid,uuid,timestamp with time zone,integer,integer,integer)',
@@ -299,6 +308,8 @@ select is(
     'get_availability(uuid,date,integer,integer)',
     'invite_cafe_member(uuid,text,cafe_member_role)',
     'is_platform_operator()',
+    'mark_no_show(uuid)',
+    'move_booking_seat(uuid,uuid,uuid)',
     'operator_approve_app_bookings(uuid,boolean)',
     'operator_booker_phone(uuid)',
     'operator_cafe_cancellations(integer)',
