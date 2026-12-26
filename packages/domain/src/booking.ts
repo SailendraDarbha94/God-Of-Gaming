@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { BOOKING_RULES, IST_OFFSET_MINUTES } from './constants';
 import { CafeRef, type Cafe } from './entities';
 import { BookingSource, BookingStatus, StationKind } from './enums';
+import { splitPlayers, stationRatePaise, type Squad, type StationRates } from './pricing';
 import { err, ok, type Result } from './result';
 import { IsoInstant, LocalDate, Minutes, Paise, Uuid } from './scalars';
 import { addMinutes } from './time';
@@ -36,6 +37,8 @@ export const BookingRequest = z.object({
   startsAt: IsoInstant,
   durationMinutes: Minutes,
   seatCount: z.number().int(),
+  /** How many play in all, where the tier's price depends on it; null where it does not (`hasRateFor`). */
+  playerCount: z.number().int().nullable(),
 });
 export type BookingRequest = z.infer<typeof BookingRequest>;
 
@@ -47,8 +50,8 @@ export const BookingSeat = z.object({
 export type BookingSeat = z.infer<typeof BookingSeat>;
 
 /**
- * `cafe`, `tier`, `seats[].stationLabel` and `hourlyRatePaise` are the values copied at hold time,
- * not live catalog values, so a booking is self-contained and later price or name changes do not
+ * `cafe`, `tier`, `seats[].stationLabel` and the rates are the values copied at hold time, not live
+ * catalog values, so a booking is self-contained and later price or name changes do not
  * alter it (spec 02, 03).
  */
 export const Booking = z.object({
@@ -59,7 +62,9 @@ export const Booking = z.object({
   startsAt: IsoInstant,
   endsAt: IsoInstant,
   seatCount: z.number().int(),
+  playerCount: z.number().int().nullable(),
   hourlyRatePaise: Paise,
+  groupRatesPaise: z.array(Paise),
   totalPaise: Paise,
   lockFeePaise: Paise,
   holdExpiresAt: IsoInstant.nullable(),
@@ -171,24 +176,28 @@ export function validateBookingRequest(
   return issues.length > 0 ? err(issues) : ok(request);
 }
 
-export interface QuoteInput {
-  hourlyRatePaise: Paise;
+export interface QuoteInput extends StationRates, Squad {
   durationMinutes: Minutes;
-  seatCount: number;
 }
 
 export interface Quote {
-  perSeatPaise: Paise;
   totalPaise: Paise;
 }
 
 /**
+ * Each station at the rate for the players on it, rounded on its own. Throws for a squad the tier has no
+ * rate for, which `hasRateFor` tells beforehand.
+ *
  * `Math.round` rounds halves up, which equals SQL `round(numeric)` (ties away from zero) for
  * non-negative values, so 8025 paise × 30 min is 4013 on both sides (spec 02, 03).
  */
 export function quote(input: QuoteInput): Quote {
-  const perSeatPaise = Math.round((input.hourlyRatePaise * input.durationMinutes) / 60);
-  return { perSeatPaise, totalPaise: perSeatPaise * input.seatCount };
+  const { seatCount, durationMinutes } = input;
+  // One a station where the price does not depend on the players: the hourly rate.
+  const totalPaise = splitPlayers(input.playerCount ?? seatCount, seatCount)
+    .map((players) => Math.round((stationRatePaise(input, players) * durationMinutes) / 60))
+    .reduce((total, paise) => total + paise, 0);
+  return { totalPaise };
 }
 
 export function holdExpiresAt(

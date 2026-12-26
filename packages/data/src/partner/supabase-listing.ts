@@ -71,6 +71,7 @@ export class SupabaseListingRepository implements ListingRepository {
       p_kind: input.kind,
       p_name: input.name,
       p_hourly_rate_paise: input.hourlyRatePaise,
+      p_group_rates_paise: input.groupRatesPaise,
       p_specs: input.specs,
       p_sort_order: input.sortOrder,
       ...(input.id === null ? {} : { p_tier_id: input.id }),

@@ -10,6 +10,7 @@ import {
   type LocalDate,
   type Minutes,
   type OpeningHours,
+  type Squad,
   type Uuid,
   type ValidationIssueCode,
 } from '@gog/domain';
@@ -33,11 +34,10 @@ export interface SlotOption {
   selectable: boolean;
 }
 
-export interface BookingDraft {
+export interface BookingDraft extends Squad {
   cafeId: Uuid;
   tierId: Uuid;
   durationMinutes: Minutes;
-  seatCount: number;
   /** The notice the cafe asks for (`effectiveLeadMinutes`). */
   minLeadMinutes: Minutes;
 }
@@ -65,6 +65,7 @@ function requestFor(draft: BookingDraft, startsAt: IsoInstant): BookingRequest {
     startsAt,
     durationMinutes: draft.durationMinutes,
     seatCount: draft.seatCount,
+    playerCount: draft.playerCount,
   };
 }
 

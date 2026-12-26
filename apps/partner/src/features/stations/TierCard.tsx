@@ -1,6 +1,12 @@
 'use client';
 
-import { formatHourlyRate, STATION_KIND_LABELS, type PartnerTier, type Uuid } from '@gog/domain';
+import {
+  formatRateCard,
+  formatTierRate,
+  STATION_KIND_LABELS,
+  type PartnerTier,
+  type Uuid,
+} from '@gog/domain';
 
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { useInPlace } from '@/components/useInPlace';
@@ -17,7 +23,7 @@ function TierFacts({ tier }: { tier: PartnerTier }) {
   const specs = Object.values(tier.specs);
   return (
     <div className="mt-1 text-sm">
-      <p>{formatHourlyRate(tier.hourlyRatePaise)}</p>
+      <p>{formatRateCard(tier) ?? formatTierRate(tier)}</p>
       <p className="text-muted">
         {STATION_KIND_LABELS[tier.kind]} · {describeStations(tier)}
       </p>

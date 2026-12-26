@@ -55,6 +55,7 @@ describe('FixtureBookingRepository specifics', () => {
     startsAt: '2026-11-17T08:30:00Z',
     durationMinutes: 60,
     seatCount: 2,
+    playerCount: null,
   };
 
   it('allocates the lowest labels first with deterministic ids', async () => {

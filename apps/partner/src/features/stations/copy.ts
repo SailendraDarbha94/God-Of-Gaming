@@ -5,7 +5,7 @@ const { hourlyRateMinPaise, hourlyRateMaxPaise } = LISTING_RULES;
 /** Copy of the stations editor (docs/spec/09-partner-app.md, Copy). */
 export const copy = {
   title: 'Stations',
-  lead: 'A tier is one kind of station at one price, such as “Standard PC”. Players choose a tier, not a station.',
+  lead: 'A tier is a group of stations that are alike and cost the same, such as “Standard PC”. Players choose a tier, not a station.',
   readOnly: 'Staff can read this. Ask an owner to change it.',
   noTiers: 'No tiers yet. Add one, then its stations.',
   newTier: 'New tier',
@@ -16,6 +16,9 @@ export const copy = {
   name: 'Name',
   rate: 'Price per hour, in rupees',
   rateHint: `${formatPaise(hourlyRateMinPaise)} to ${formatPaise(hourlyRateMaxPaise)}.`,
+  groupRates: 'Prices for more players',
+  groupRatesHint:
+    'What everyone on one console pays together per hour, in rupees. Fill these in if you charge more when players share a console; the price above is then for one player. Leave them empty to charge the same however many play.',
   description: 'Description',
   specs: 'Specs',
   specsHint: 'What a player would ask about: graphics card, screen, headset.',
@@ -43,6 +46,11 @@ export const copy = {
   delete: 'Delete',
   stationBooked: "This station has been booked, so it can't be deleted.",
 } as const;
+
+/** "2 players", over the first of the prices for more players. */
+export function groupRateLabel(index: number): string {
+  return formatCount(index + 2, 'player');
+}
 
 export function stationsAdded(count: number): string {
   return `Added ${formatCount(count, 'station')}.`;

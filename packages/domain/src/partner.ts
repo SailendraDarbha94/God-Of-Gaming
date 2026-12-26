@@ -33,6 +33,7 @@ export const PartnerTier = z.object({
   name: z.string(),
   description: z.string().nullable(),
   hourlyRatePaise: Paise,
+  groupRatesPaise: z.array(Paise),
   specs: z.record(z.string(), z.string()),
   sortOrder: z.number().int(),
   stations: z.array(Station),
@@ -159,6 +160,8 @@ export const PartnerBooking = z.object({
   startsAt: IsoInstant,
   endsAt: IsoInstant,
   seatCount: z.number().int(),
+  /** How many play, where the price depended on it. */
+  playerCount: z.number().int().nullable(),
   /** Both amounts are 0 on a counter block, which the app sells nothing of. */
   hourlyRatePaise: Paise,
   totalPaise: Paise,

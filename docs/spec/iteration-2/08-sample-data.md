@@ -72,7 +72,7 @@ With `sampleBookings: true` (the default for `sharedFixtureWorld()`, so for `pnp
 
 | id               | Kind                                        | Tier and stations          | Time                                                                     | State                                    |
 | ---------------- | ------------------------------------------- | -------------------------- | ------------------------------------------------------------------------ | ---------------------------------------- |
-| `…-000000910001` | app, 1 seat                                 | PS5 Lounge, `PS5-01`       | from the next half hour (so inside its check-in window), for 120 minutes | confirmed, not acknowledged (the banner) |
+| `…-000000910001` | app, 3 players on 1 station                 | PS5 Lounge, `PS5-01`       | from the next half hour (so inside its check-in window), for 120 minutes | confirmed, not acknowledged (the banner) |
 | `…-000000910002` | app, 3 seats                                | Standard PC, `STD-01`–`03` | from the half hour before now, for 120 minutes                           | confirmed, acknowledged, checked in      |
 | `…-000000910003` | counter block, walk-in, note "Window seats" | Standard PC, `STD-04`      | from 15 minutes ago, for 60 minutes                                      | confirmed                                |
 | `…-000000910004` | counter block, phone, 2 seats               | Premium PC, `PRM-01`–`02`  | the next 20:00 IST, for 120 minutes                                      | confirmed                                |

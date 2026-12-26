@@ -47,6 +47,7 @@ describe('factory', () => {
       startsAt: '2026-11-17T08:30:00Z',
       durationMinutes: 60,
       seatCount: 1,
+      playerCount: null,
     };
 
     await expect(booking.createHold(request)).rejects.toMatchObject({ code: 'auth_required' });

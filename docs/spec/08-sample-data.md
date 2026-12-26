@@ -69,6 +69,8 @@ All six are `live` and take app bookings: `app_bookings_enabled` true, every sta
 | `side-quest-jayanagar`        | Side Quest       | jayanagar    | 4th Block, Jayanagar           | —        | PS5 · ps5 · 150 · 6 · 4K TV; Xbox · xbox · 140 · 2 · Series X; Switch Corner · switch · 100 · 2 · Switch 2                                    | gta-vi, gta-v, ea-sports-fc-26, mortal-kombat-1, gran-turismo-7, mario-kart-world  |
 | `clutch-arena-marathahalli`   | Clutch Arena     | marathahalli | Outer Ring Road, Marathahalli  | —        | Standard PC · pc · 75 · 24 · RTX 4060, 165 Hz; Stage PC · pc · 140 · 10 · RTX 5080, 360 Hz, tournament stage                                  | valorant, counter-strike-2, dota-2, apex-legends, fortnite, call-of-duty-warzone   |
 
+Two tiers have group rates for 2, 3 and 4 players (ADR 0019), and the price in the table is then the one for a single player: PS5 Lounge at Pixel Den (₹270, ₹375, ₹480) and Switch Corner at Side Quest (₹150, ₹200, ₹250). The other consoles keep one price, so both kinds of tier are there to test.
+
 Side Quest hours: daily 11:00–23:30, no overnight. Clutch Arena: Fri–Sat 10:00–04:00 overnight.
 
 Descriptions: two or three sentences each, plain, no superlatives. Give each cafe a `maps_url` of the form `https://maps.google.com/?q=<lat>,<lng>`. `whatsapp` is `null` for every sample cafe: India has no reserved fictional mobile range (the 99999 series is allocated to live operators), and the website publishes the column as schema.org `telephone`, so a seeded project behind a public deployment must not advertise a number nobody controls. The only 99999-series numbers in the repository are the local test-OTP entries in `supabase/config.toml` (Test numbers, below), for which GoTrue sends no SMS, and the `9199998000NN` numbers the SQL tests insert as users and invite targets, which nothing sends a message to.
@@ -99,7 +101,7 @@ On fixtures any number signs in with `123456`, and these five behave as the tabl
 
 | id               | Kind                                        | Tier and stations          | Time                                                                     | State                                    |
 | ---------------- | ------------------------------------------- | -------------------------- | ------------------------------------------------------------------------ | ---------------------------------------- |
-| `…-000000910001` | app, 1 seat                                 | PS5 Lounge, `PS5-01`       | from the next half hour (so inside its check-in window), for 120 minutes | confirmed, not acknowledged (the banner) |
+| `…-000000910001` | app, 3 players on 1 station                 | PS5 Lounge, `PS5-01`       | from the next half hour (so inside its check-in window), for 120 minutes | confirmed, not acknowledged (the banner) |
 | `…-000000910002` | app, 3 seats                                | Standard PC, `STD-01`–`03` | from the half hour before now, for 120 minutes                           | confirmed, acknowledged, checked in      |
 | `…-000000910003` | counter block, walk-in, note "Window seats" | Standard PC, `STD-04`      | from 15 minutes ago, for 60 minutes                                      | confirmed                                |
 | `…-000000910004` | counter block, phone, 2 seats               | Premium PC, `PRM-01`–`02`  | the next 20:00 IST, for 120 minutes                                      | confirmed                                |

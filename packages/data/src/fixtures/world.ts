@@ -392,6 +392,7 @@ function listedCafe(cafe: Cafe): FixtureCafe {
       name: tier.name,
       description: tier.description,
       hourlyRatePaise: tier.hourlyRatePaise,
+      groupRatesPaise: tier.groupRatesPaise,
       specs: tier.specs,
       sortOrder: tier.sortOrder,
       stations: bengaluru.stations
@@ -440,6 +441,7 @@ function levelUpLounge(): FixtureCafe {
         name: 'Standard PC',
         description: 'Everyday competitive PCs on 144 Hz monitors.',
         hourlyRatePaise: 7000,
+        groupRatesPaise: [],
         specs: { gpu: 'RTX 4060', refresh_rate: '144 Hz' },
         labelPrefix: 'STD',
         // Two of the six are pledged to the app, and the last is out of service.
@@ -450,6 +452,7 @@ function levelUpLounge(): FixtureCafe {
         name: 'PS5',
         description: 'PS5 consoles on 4K TVs.',
         hourlyRatePaise: 13000,
+        groupRatesPaise: [],
         specs: { display: '4K TV' },
         labelPrefix: 'PS5',
         stations: ['unpledged', 'unpledged'],
@@ -464,7 +467,7 @@ function levelUpLounge(): FixtureCafe {
 
 function levelUpTier(
   tierNo: number,
-  seed: Pick<PartnerTier, 'kind' | 'name' | 'description' | 'hourlyRatePaise' | 'specs'> & {
+  seed: Omit<PartnerTier, 'id' | 'sortOrder' | 'stations'> & {
     labelPrefix: string;
     stations: ('pledged' | 'unpledged' | 'inactive')[];
   },

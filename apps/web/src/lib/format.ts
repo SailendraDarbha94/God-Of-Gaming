@@ -6,10 +6,19 @@ import {
   formatHourlyRate as domainFormatHourlyRate,
   formatIstDate,
   formatIstTime,
+  formatRateCard as domainFormatRateCard,
+  formatTierRate as domainFormatTierRate,
   groupHoursForDisplay,
   instantToIst,
 } from '@gog/domain';
-import type { HoursDisplayGroup, IsoInstant, OpeningHours, Paise, StationKind } from '@gog/domain';
+import type {
+  HoursDisplayGroup,
+  IsoInstant,
+  OpeningHours,
+  Paise,
+  StationKind,
+  StationRates,
+} from '@gog/domain';
 
 /**
  * Display formatting for the website, on top of the domain formatters (ADR 0009: rupees and IST
@@ -18,6 +27,16 @@ import type { HoursDisplayGroup, IsoInstant, OpeningHours, Paise, StationKind } 
 
 export function formatHourlyRate(paise: Paise): string {
   return domainFormatHourlyRate(paise);
+}
+
+/** "₹80/hr", or "from ₹150/hr" where more players on a station cost more. */
+export function formatTierRate(tier: StationRates): string {
+  return domainFormatTierRate(tier);
+}
+
+/** What each number of players pays, or null where the price does not depend on it. */
+export function formatRateCard(tier: StationRates): string | null {
+  return domainFormatRateCard(tier);
 }
 
 export function formatFromRate(paise: Paise | null): string {

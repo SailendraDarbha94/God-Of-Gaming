@@ -3,6 +3,7 @@ import {
   BOOKING_RULES,
   Booking,
   BookingError,
+  hasRateFor,
   holdExpiresAt,
   isOpenDuring,
   quote,
@@ -126,7 +127,7 @@ export class FixtureBookingRepository implements BookingRepository {
         validated.error.map((issue) => issue.message).join('; '),
       );
     }
-    const { cafeId, tierId, durationMinutes, seatCount } = validated.value;
+    const { cafeId, tierId, durationMinutes, seatCount, playerCount } = validated.value;
     const startsAt = instantFromEpochMs(Date.parse(validated.value.startsAt));
     const endsAt = addMinutes(startsAt, durationMinutes);
 
@@ -140,6 +141,9 @@ export class FixtureBookingRepository implements BookingRepository {
     const tier = cafe.tiers.find((candidate) => candidate.id === tierId);
     if (tier === undefined) {
       throw new BookingError('cafe_not_bookable', 'tier does not belong to this cafe');
+    }
+    if (!hasRateFor(tier, { seatCount, playerCount })) {
+      throw new BookingError('no_rate_for_players');
     }
     if (this.isInsideNotice(cafe, startsAt)) {
       throw new BookingError(
@@ -192,9 +196,10 @@ export class FixtureBookingRepository implements BookingRepository {
       startsAt,
       endsAt,
       seatCount,
+      playerCount,
       hourlyRatePaise: tier.hourlyRatePaise,
-      totalPaise: quote({ hourlyRatePaise: tier.hourlyRatePaise, durationMinutes, seatCount })
-        .totalPaise,
+      groupRatesPaise: tier.groupRatesPaise,
+      totalPaise: quote({ ...tier, durationMinutes, seatCount, playerCount }).totalPaise,
       lockFeePaise: 0,
       holdExpiresAt: holdExpiresAt(now),
       source: 'app',

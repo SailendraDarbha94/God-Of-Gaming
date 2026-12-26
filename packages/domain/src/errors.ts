@@ -10,6 +10,7 @@ export const BookingErrorCode = z.enum([
   'not_found',
   'invalid_state',
   'limit_reached',
+  'no_rate_for_players',
   'unknown',
 ]);
 export type BookingErrorCode = z.infer<typeof BookingErrorCode>;
@@ -25,6 +26,7 @@ const DEFAULT_MESSAGES: Readonly<Record<BookingErrorCode, string>> = {
   not_found: 'booking not found or not permitted',
   invalid_state: 'invalid state transition',
   limit_reached: 'booking limit reached (live holds or upcoming bookings)',
+  no_rate_for_players: 'the tier has no price for this number of players',
   unknown: 'unknown booking failure',
 };
 

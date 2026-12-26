@@ -54,6 +54,10 @@ export const LISTING_RULES = {
   tierSortOrderMax: 99,
   hourlyRateMinPaise: 1000,
   hourlyRateMaxPaise: 500000,
+  /** Rates for 2, 3 and 4 players on one station, beside the hourly rate for one (ADR 0019). */
+  groupRatesMax: 3,
+  /** What players share a screen on; PS4 is `other`. */
+  groupRateKinds: ['ps5', 'xbox', 'switch', 'other'],
   specsMaxKeys: 12,
   specValueMax: 60,
   stationLabelMax: 16,

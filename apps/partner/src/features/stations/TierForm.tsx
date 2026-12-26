@@ -1,6 +1,12 @@
 'use client';
 
-import { STATION_KIND_LABELS, StationKind, type PartnerTier, type Uuid } from '@gog/domain';
+import {
+  STATION_KIND_LABELS,
+  StationKind,
+  takesGroupRates,
+  type PartnerTier,
+  type Uuid,
+} from '@gog/domain';
 
 import { SelectField, TextField } from '@/components/form/fields';
 import { Form } from '@/components/form/Form';
@@ -8,7 +14,7 @@ import { SaveRow } from '@/components/form/SaveRow';
 import { useDraft, useForm } from '@/components/form/useForm';
 import { saveErrorMessage } from '@/lib/save-error';
 
-import { copy, specFieldName } from './copy';
+import { copy, groupRateLabel, specFieldName } from './copy';
 import { useSaveTier } from './queries';
 import { addSpec, checkTier, newTierDraft, toTierDraft, type SpecDraft } from './tier';
 
@@ -25,10 +31,43 @@ const FIELD_NAMES: Readonly<Record<string, string>> = {
 };
 
 function nameOf(path: string): string {
+  const [, groupRate] = /^groupRatesPaise\.(\d+)$/.exec(path) ?? [];
+  if (groupRate !== undefined) {
+    return `${copy.groupRates}, ${groupRateLabel(Number(groupRate))}`;
+  }
   const [, row, field] = /^specs\.(\d+)\.(name|value)$/.exec(path) ?? [];
   return row === undefined
     ? (FIELD_NAMES[path] ?? copy.specs)
     : specFieldName(Number(row) + 1, field === 'name' ? copy.specName : copy.specValue);
+}
+
+function GroupRates({
+  rates,
+  onChange,
+}: {
+  rates: readonly string[];
+  onChange: (rates: string[]) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-semibold">{copy.groupRates}</legend>
+      <p className="text-muted mt-1 text-sm">{copy.groupRatesHint}</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3 sm:items-start">
+        {rates.map((rate, index) => (
+          <TextField
+            key={index}
+            path={`groupRatesPaise.${index}`}
+            label={groupRateLabel(index)}
+            inputMode="decimal"
+            value={rate}
+            onChange={(changed) => {
+              onChange(rates.map((other, at) => (at === index ? changed : other)));
+            }}
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
 }
 
 function SpecRows({
@@ -146,6 +185,14 @@ export function TierForm({ cafeId, tier, tiers, onDone }: Props) {
             edit({ rate });
           }}
         />
+        {takesGroupRates(draft.kind) ? (
+          <GroupRates
+            rates={draft.groupRates}
+            onChange={(groupRates) => {
+              edit({ groupRates });
+            }}
+          />
+        ) : null}
         <TextField
           path="description"
           label={copy.description}

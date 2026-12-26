@@ -44,6 +44,7 @@ export function booking(n: number, changes: Partial<PartnerBooking> = {}): Partn
     startsAt,
     endsAt,
     seatCount: 1,
+    playerCount: null,
     hourlyRatePaise: 12_000,
     totalPaise: 24_000,
     holdExpiresAt: null,

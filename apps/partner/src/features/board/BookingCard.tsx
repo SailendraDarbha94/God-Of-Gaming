@@ -1,6 +1,6 @@
 import {
-  formatCount,
   formatIstDate,
+  formatSquad,
   isUnacknowledged,
   type IsoInstant,
   type PartnerBooking,
@@ -21,7 +21,7 @@ interface Props {
 
 /** A booking or a counter block. Nothing on it says who the player is (ADR 0017). */
 export function BookingCard({ booking, now, isDated = false, acknowledging }: Props) {
-  const { source, tier, seats, seatCount, note, startsAt } = booking;
+  const { source, tier, seats, note, startsAt } = booking;
   const isNew = isUnacknowledged(booking, now);
   const status = statusLabel(booking, now);
   const isOver = booking.status === 'cancelled' || Date.parse(booking.endsAt) <= Date.parse(now);
@@ -42,7 +42,7 @@ export function BookingCard({ booking, now, isDated = false, acknowledging }: Pr
         </p>
         <p className="text-muted text-sm">
           {tier.name} · {seats.map(({ stationLabel }) => stationLabel).join(', ')} ·{' '}
-          {formatCount(seatCount, 'seat')}
+          {formatSquad(booking)}
         </p>
         {source === 'app' ? <p className="text-muted text-sm">{listedTotal(booking)}</p> : null}
         {note === null ? null : <p className="text-sm">{note}</p>}

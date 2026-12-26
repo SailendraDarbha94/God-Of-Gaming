@@ -194,8 +194,8 @@ export default function BookingScreen() {
         kind={booking.tier.kind}
         startsAt={booking.startsAt}
         endsAt={booking.endsAt}
-        seatCount={booking.seatCount}
-        hourlyRatePaise={booking.hourlyRatePaise}
+        squad={booking}
+        rates={booking}
         totalPaise={booking.totalPaise}
         seatLabels={booking.seats
           .filter((seat) => seat.releasedAt === null)

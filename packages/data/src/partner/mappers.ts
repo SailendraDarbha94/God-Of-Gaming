@@ -69,6 +69,7 @@ const PartnerBookingDetailsRow = z.object({
   starts_at: InstantColumn,
   ends_at: InstantColumn,
   seat_count: z.number(),
+  player_count: z.number().nullable(),
   hourly_rate_paise: z.number(),
   total_paise: z.number(),
   hold_expires_at: InstantColumn.nullable(),
@@ -135,6 +136,7 @@ const PartnerCafeDocument = z.object({
       name: z.string(),
       description: z.string().nullable(),
       hourly_rate_paise: z.number(),
+      group_rates_paise: z.array(z.number()),
       specs: z.record(z.string(), z.string()),
       sort_order: z.number(),
       stations: z.array(
@@ -230,6 +232,7 @@ export function toPartnerBooking(row: unknown): PartnerBooking {
       startsAt: r.starts_at,
       endsAt: r.ends_at,
       seatCount: r.seat_count,
+      playerCount: r.player_count,
       hourlyRatePaise: r.hourly_rate_paise,
       totalPaise: r.total_paise,
       holdExpiresAt: r.hold_expires_at,
@@ -301,6 +304,7 @@ export function toPartnerCafe(document: unknown): PartnerCafe {
         name: tier.name,
         description: tier.description,
         hourlyRatePaise: tier.hourly_rate_paise,
+        groupRatesPaise: tier.group_rates_paise,
         specs: tier.specs,
         sortOrder: tier.sort_order,
         stations: tier.stations.map((station) => ({

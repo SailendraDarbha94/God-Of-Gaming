@@ -5,10 +5,14 @@ import {
   formatIstDate,
   formatIstTime,
   istToInstant,
+  splitPlayers,
+  stationRatePaise,
   type IsoInstant,
   type LocalDate,
   type Minutes,
   type Paise,
+  type Squad,
+  type StationRates,
 } from '@gog/domain';
 
 /**
@@ -33,8 +37,24 @@ export function formatRatePerHour(paise: Paise): string {
   return formatHourlyRate(paise);
 }
 
-export function formatSeats(count: number): string {
-  return formatCount(count, 'seat');
+/**
+ * "₹120/hr per seat"; or, where the price depends on the players, each station's share of them: "3 players
+ * on 1 station at ₹375/hr, 2 players on 1 station at ₹270/hr".
+ */
+export function formatSquadRate(rates: StationRates, { seatCount, playerCount }: Squad): string {
+  if (playerCount === null) {
+    return `${formatRatePerHour(rates.hourlyRatePaise)} per seat`;
+  }
+  const split = splitPlayers(playerCount, seatCount);
+  return [...new Set(split)]
+    .map((players) => {
+      const stations = split.filter((each) => each === players).length;
+      const rate = formatRatePerHour(stationRatePaise(rates, players));
+      return stations === 1
+        ? `${formatCount(players, 'player')} on 1 station at ${rate}`
+        : `${formatCount(players, 'player')} on each of ${formatStations(stations)} at ${rate} each`;
+    })
+    .join(', ');
 }
 
 export function formatStations(count: number): string {

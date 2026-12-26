@@ -126,12 +126,14 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           ends_at: string;
+          group_rates_paise: number[];
           hold_expires_at: string | null;
           hourly_rate_paise: number;
           id: string;
           lock_fee_paise: number;
           no_show_grace_minutes: number | null;
           note: string | null;
+          player_count: number | null;
           seat_count: number;
           source: Database['public']['Enums']['booking_source'];
           starts_at: string;
@@ -158,12 +160,14 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           ends_at: string;
+          group_rates_paise?: number[];
           hold_expires_at?: string | null;
           hourly_rate_paise: number;
           id?: string;
           lock_fee_paise?: number;
           no_show_grace_minutes?: number | null;
           note?: string | null;
+          player_count?: number | null;
           seat_count: number;
           source?: Database['public']['Enums']['booking_source'];
           starts_at: string;
@@ -190,12 +194,14 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           ends_at?: string;
+          group_rates_paise?: number[];
           hold_expires_at?: string | null;
           hourly_rate_paise?: number;
           id?: string;
           lock_fee_paise?: number;
           no_show_grace_minutes?: number | null;
           note?: string | null;
+          player_count?: number | null;
           seat_count?: number;
           source?: Database['public']['Enums']['booking_source'];
           starts_at?: string;
@@ -839,6 +845,7 @@ export type Database = {
           cafe_id: string;
           created_at: string;
           description: string | null;
+          group_rates_paise: number[];
           hourly_rate_paise: number;
           id: string;
           kind: Database['public']['Enums']['station_kind'];
@@ -851,6 +858,7 @@ export type Database = {
           cafe_id: string;
           created_at?: string;
           description?: string | null;
+          group_rates_paise?: number[];
           hourly_rate_paise: number;
           id?: string;
           kind: Database['public']['Enums']['station_kind'];
@@ -863,6 +871,7 @@ export type Database = {
           cafe_id?: string;
           created_at?: string;
           description?: string | null;
+          group_rates_paise?: number[];
           hourly_rate_paise?: number;
           id?: string;
           kind?: Database['public']['Enums']['station_kind'];
@@ -935,10 +944,12 @@ export type Database = {
           cafe_slug: string | null;
           created_at: string | null;
           ends_at: string | null;
+          group_rates_paise: number[] | null;
           hold_expires_at: string | null;
           hourly_rate_paise: number | null;
           id: string | null;
           lock_fee_paise: number | null;
+          player_count: number | null;
           seat_count: number | null;
           seats: Json | null;
           source: Database['public']['Enums']['booking_source'] | null;
@@ -957,10 +968,12 @@ export type Database = {
           cafe_slug?: string | null;
           created_at?: string | null;
           ends_at?: string | null;
+          group_rates_paise?: number[] | null;
           hold_expires_at?: string | null;
           hourly_rate_paise?: number | null;
           id?: string | null;
           lock_fee_paise?: number | null;
+          player_count?: number | null;
           seat_count?: number | null;
           seats?: never;
           source?: Database['public']['Enums']['booking_source'] | null;
@@ -979,10 +992,12 @@ export type Database = {
           cafe_slug?: string | null;
           created_at?: string | null;
           ends_at?: string | null;
+          group_rates_paise?: number[] | null;
           hold_expires_at?: string | null;
           hourly_rate_paise?: number | null;
           id?: string | null;
           lock_fee_paise?: number | null;
+          player_count?: number | null;
           seat_count?: number | null;
           seats?: never;
           source?: Database['public']['Enums']['booking_source'] | null;
@@ -1043,10 +1058,12 @@ export type Database = {
           cafe_slug: string | null;
           created_at: string | null;
           ends_at: string | null;
+          group_rates_paise: number[] | null;
           hold_expires_at: string | null;
           hourly_rate_paise: number | null;
           id: string | null;
           lock_fee_paise: number | null;
+          player_count: number | null;
           seat_count: number | null;
           seats: Json | null;
           source: Database['public']['Enums']['booking_source'] | null;
@@ -1065,10 +1082,12 @@ export type Database = {
           cafe_slug?: string | null;
           created_at?: string | null;
           ends_at?: string | null;
+          group_rates_paise?: number[] | null;
           hold_expires_at?: string | null;
           hourly_rate_paise?: number | null;
           id?: string | null;
           lock_fee_paise?: number | null;
+          player_count?: number | null;
           seat_count?: number | null;
           seats?: never;
           source?: Database['public']['Enums']['booking_source'] | null;
@@ -1087,10 +1106,12 @@ export type Database = {
           cafe_slug?: string | null;
           created_at?: string | null;
           ends_at?: string | null;
+          group_rates_paise?: number[] | null;
           hold_expires_at?: string | null;
           hourly_rate_paise?: number | null;
           id?: string | null;
           lock_fee_paise?: number | null;
+          player_count?: number | null;
           seat_count?: number | null;
           seats?: never;
           source?: Database['public']['Enums']['booking_source'] | null;
@@ -1143,6 +1164,7 @@ export type Database = {
           id: string | null;
           no_show_grace_minutes: number | null;
           note: string | null;
+          player_count: number | null;
           seat_count: number | null;
           seats: Json | null;
           source: Database['public']['Enums']['booking_source'] | null;
@@ -1168,6 +1190,7 @@ export type Database = {
           id?: string | null;
           no_show_grace_minutes?: number | null;
           note?: string | null;
+          player_count?: number | null;
           seat_count?: number | null;
           seats?: never;
           source?: Database['public']['Enums']['booking_source'] | null;
@@ -1193,6 +1216,7 @@ export type Database = {
           id?: string | null;
           no_show_grace_minutes?: number | null;
           note?: string | null;
+          player_count?: number | null;
           seat_count?: number | null;
           seats?: never;
           source?: Database['public']['Enums']['booking_source'] | null;
@@ -1265,10 +1289,12 @@ export type Database = {
           cafe_slug: string | null;
           created_at: string | null;
           ends_at: string | null;
+          group_rates_paise: number[] | null;
           hold_expires_at: string | null;
           hourly_rate_paise: number | null;
           id: string | null;
           lock_fee_paise: number | null;
+          player_count: number | null;
           seat_count: number | null;
           seats: Json | null;
           source: Database['public']['Enums']['booking_source'] | null;
@@ -1306,10 +1332,12 @@ export type Database = {
           cafe_slug: string | null;
           created_at: string | null;
           ends_at: string | null;
+          group_rates_paise: number[] | null;
           hold_expires_at: string | null;
           hourly_rate_paise: number | null;
           id: string | null;
           lock_fee_paise: number | null;
+          player_count: number | null;
           seat_count: number | null;
           seats: Json | null;
           source: Database['public']['Enums']['booking_source'] | null;
@@ -1333,6 +1361,7 @@ export type Database = {
         Args: {
           p_cafe_id: string;
           p_duration_minutes: number;
+          p_player_count?: number;
           p_seat_count: number;
           p_starts_at: string;
           p_tier_id: string;
@@ -1343,10 +1372,12 @@ export type Database = {
           cafe_slug: string | null;
           created_at: string | null;
           ends_at: string | null;
+          group_rates_paise: number[] | null;
           hold_expires_at: string | null;
           hourly_rate_paise: number | null;
           id: string | null;
           lock_fee_paise: number | null;
+          player_count: number | null;
           seat_count: number | null;
           seats: Json | null;
           source: Database['public']['Enums']['booking_source'] | null;
@@ -1425,6 +1456,7 @@ export type Database = {
           id: string | null;
           no_show_grace_minutes: number | null;
           note: string | null;
+          player_count: number | null;
           seat_count: number | null;
           seats: Json | null;
           source: Database['public']['Enums']['booking_source'] | null;
@@ -1469,6 +1501,7 @@ export type Database = {
           id: string | null;
           no_show_grace_minutes: number | null;
           note: string | null;
+          player_count: number | null;
           seat_count: number | null;
           seats: Json | null;
           source: Database['public']['Enums']['booking_source'] | null;
@@ -1534,6 +1567,7 @@ export type Database = {
         Args: {
           p_cafe_id: string;
           p_description?: string;
+          p_group_rates_paise: number[];
           p_hourly_rate_paise: number;
           p_kind: Database['public']['Enums']['station_kind'];
           p_name: string;

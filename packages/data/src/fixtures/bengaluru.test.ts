@@ -1,4 +1,4 @@
-import { Area, Cafe, City, Game, Promotion, Uuid } from '@gog/domain';
+import { Area, Cafe, City, Game, Promotion, takesGroupRates, Uuid } from '@gog/domain';
 import { describe, expect, it } from 'vitest';
 import { bengaluru, fixtureId } from './bengaluru';
 
@@ -135,6 +135,11 @@ describe('the Bengaluru dataset', () => {
       }
       expect(unique(cafe.tiers.map((tier) => tier.name))).toBe(true);
       expect(cafe.tiers.every((tier) => tier.hourlyRatePaise > 0)).toBe(true);
+      for (const { kind, hourlyRatePaise, groupRatesPaise } of cafe.tiers) {
+        expect(groupRatesPaise.length === 0 || takesGroupRates(kind)).toBe(true);
+        const rates = [hourlyRatePaise, ...groupRatesPaise];
+        expect(rates).toEqual([...rates].sort((a, b) => a - b));
+      }
       expect(cafe.images.map((image) => image.sortOrder)).toEqual([0, 1, 2]);
       expect(unique(cafe.games.map((game) => game.id))).toBe(true);
     }

@@ -13,6 +13,7 @@ describe('BookingErrorCode', () => {
       'not_found',
       'invalid_state',
       'limit_reached',
+      'no_rate_for_players',
       'unknown',
     ]);
   });

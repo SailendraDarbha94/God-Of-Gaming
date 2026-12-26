@@ -1,6 +1,13 @@
 import type { StationTier } from '@gog/domain';
 
-import { formatHourlyRate, formatSpecs, stationKindLabel } from '@/lib/format';
+import { formatRateCard, formatSpecs, formatTierRate, stationKindLabel } from '@/lib/format';
+
+function RateCard({ tier }: { tier: StationTier }) {
+  const rateCard = formatRateCard(tier);
+  return rateCard === null ? null : (
+    <span className="mt-1 block text-xs font-normal">{rateCard}</span>
+  );
+}
 
 /** `labelledBy` names the heading above the table; the scroll region needs it to be focusable with a name. */
 export function TierTable({ tiers, labelledBy }: { tiers: StationTier[]; labelledBy: string }) {
@@ -38,12 +45,13 @@ export function TierTable({ tiers, labelledBy }: { tiers: StationTier[]; labelle
                 {tier.description ? (
                   <span className="text-muted block text-xs font-normal">{tier.description}</span>
                 ) : null}
+                <RateCard tier={tier} />
               </th>
               <td className="px-4 py-3">{stationKindLabel(tier.kind)}</td>
               <td className="text-muted px-4 py-3">{formatSpecs(tier.specs) || '—'}</td>
               <td className="px-4 py-3 text-right tabular-nums">{tier.stationCount}</td>
-              <td className="px-4 py-3 text-right font-semibold tabular-nums">
-                {formatHourlyRate(tier.hourlyRatePaise)}
+              <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
+                {formatTierRate(tier)}
               </td>
             </tr>
           ))}

@@ -15,6 +15,7 @@ import {
 } from '@tanstack/react-query';
 
 import { booking } from '../../lib/repositories';
+import { catalogKeys } from '../catalog/queries';
 
 export const bookingKeys = {
   all: ['bookings'] as const,
@@ -100,6 +101,12 @@ export function useCreateHold() {
     mutationFn: (request: BookingRequest) => booking.createHold(request),
     onSuccess: (created) => {
       rememberBooking(queryClient, created);
+    },
+    onError: (error) => {
+      // The cafe has begun or stopped pricing by the number of players: what the squad was chosen from is old.
+      if (error instanceof BookingError && error.code === 'no_rate_for_players') {
+        void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
+      }
     },
   });
 }

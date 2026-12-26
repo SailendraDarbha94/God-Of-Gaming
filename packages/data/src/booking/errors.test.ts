@@ -18,6 +18,7 @@ describe('mapPostgrestError', () => {
     ['GG007', 'not_found'],
     ['GG008', 'invalid_state'],
     ['GG009', 'limit_reached'],
+    ['GG015', 'no_rate_for_players'],
   ] as const)('maps SQLSTATE %s to %s', (sqlstate, code) => {
     const error = mapPostgrestError(failure(sqlstate));
     expect(error).toBeInstanceOf(BookingError);
@@ -55,6 +56,7 @@ describe('mapPostgrestError', () => {
       'GG007',
       'GG008',
       'GG009',
+      'GG015',
       '42501',
     ]) {
       expect(mapPostgrestError(failure(code)).retryable).toBe(false);

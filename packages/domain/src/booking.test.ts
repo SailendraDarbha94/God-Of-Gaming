@@ -35,6 +35,7 @@ const validRequest = {
   startsAt: START,
   durationMinutes: 60,
   seatCount: 2,
+  playerCount: null,
 };
 
 function codesOf(result: Result<unknown, ValidationIssue[]>): string[] {
@@ -62,9 +63,10 @@ describe('booking schemas', () => {
     expect(AvailabilityRequest.safeParse({ ...base, day: '20-11-2026' }).success).toBe(false);
   });
 
-  it('BookingRequest requires whole seats and minutes', () => {
+  it('BookingRequest requires whole seats, players and minutes', () => {
     expect(BookingRequest.parse(validRequest)).toEqual(validRequest);
     expect(BookingRequest.safeParse({ ...validRequest, seatCount: 2.5 }).success).toBe(false);
+    expect(BookingRequest.safeParse({ ...validRequest, playerCount: 2.5 }).success).toBe(false);
     expect(BookingRequest.safeParse({ ...validRequest, durationMinutes: 59.5 }).success).toBe(
       false,
     );
@@ -81,7 +83,9 @@ describe('booking schemas', () => {
       startsAt: START,
       endsAt: '2026-11-05T05:30:00Z',
       seatCount: 1,
+      playerCount: null,
       hourlyRatePaise: 8000,
+      groupRatesPaise: [],
       totalPaise: 8000,
       lockFeePaise: 0,
       holdExpiresAt: '2026-11-04T10:10:00Z',
@@ -238,42 +242,66 @@ describe('validateBookingRequest', () => {
 });
 
 describe('quote', () => {
-  it('prices per seat and multiplies by seats', () => {
-    expect(quote({ hourlyRatePaise: 12_000, durationMinutes: 60, seatCount: 1 })).toEqual({
-      perSeatPaise: 12_000,
-      totalPaise: 12_000,
-    });
-    expect(quote({ hourlyRatePaise: 8000, durationMinutes: 90, seatCount: 2 })).toEqual({
-      perSeatPaise: 12_000,
-      totalPaise: 24_000,
-    });
-    expect(quote({ hourlyRatePaise: 12_000, durationMinutes: 120, seatCount: 3 })).toEqual({
-      perSeatPaise: 24_000,
-      totalPaise: 72_000,
-    });
+  /** What a tier with one price a station charges. */
+  function flat(hourlyRatePaise: number, durationMinutes: number, seatCount: number): number {
+    const rates = { hourlyRatePaise, groupRatesPaise: [] };
+    return quote({ ...rates, durationMinutes, seatCount, playerCount: null }).totalPaise;
+  }
+
+  it('prices a seat for the time and multiplies by seats', () => {
+    expect(flat(12_000, 60, 1)).toBe(12_000);
+    expect(flat(8000, 90, 2)).toBe(24_000);
+    expect(flat(12_000, 120, 3)).toBe(72_000);
   });
 
   // Pinned with pgTAP 003: round(numeric) in SQL and Math.round here agree on halves.
   it('rounds odd paise like SQL round(numeric)', () => {
-    expect(quote({ hourlyRatePaise: 8025, durationMinutes: 30, seatCount: 1 })).toEqual({
-      perSeatPaise: 4013,
-      totalPaise: 4013,
-    });
-    expect(quote({ hourlyRatePaise: 8025, durationMinutes: 90, seatCount: 3 })).toEqual({
-      perSeatPaise: 12_038,
-      totalPaise: 36_114,
-    });
+    expect(flat(8025, 30, 1)).toBe(4013);
+    expect(flat(8025, 90, 3)).toBe(36_114);
   });
 
-  it('rounds the per-seat amount once, before multiplying by seats', () => {
+  it('rounds each seat on its own', () => {
     // 7001 × 30 / 60 = 3500.5 → 3501 per seat; 3 seats are 10 503, not round(10 501.5) = 10 502
-    expect(quote({ hourlyRatePaise: 7001, durationMinutes: 30, seatCount: 3 }).totalPaise).toBe(
-      10_503,
-    );
+    expect(flat(7001, 30, 3)).toBe(10_503);
   });
 
   it('is zero for a zero duration', () => {
-    expect(quote({ hourlyRatePaise: 8000, durationMinutes: 0, seatCount: 4 }).totalPaise).toBe(0);
+    expect(flat(8000, 0, 4)).toBe(0);
+  });
+
+  // The same bookings as pgTAP 003, on the sample PS5 Lounge.
+  it.each([
+    { minutes: 60, stations: 1, players: 1, total: 15_000 },
+    { minutes: 60, stations: 1, players: 2, total: 27_000 },
+    { minutes: 60, stations: 1, players: 3, total: 37_500 },
+    { minutes: 60, stations: 1, players: 4, total: 48_000 },
+    { minutes: 120, stations: 1, players: 4, total: 96_000 },
+    { minutes: 60, stations: 2, players: 2, total: 30_000 },
+    { minutes: 60, stations: 2, players: 5, total: 64_500 },
+    { minutes: 90, stations: 3, players: 7, total: 137_250 },
+    { minutes: 60, stations: 4, players: 16, total: 192_000 },
+  ])(
+    'prices $players players on $stations stations for $minutes minutes',
+    ({ minutes, stations, players, total }) => {
+      const rates = { hourlyRatePaise: 15_000, groupRatesPaise: [27_000, 37_500, 48_000] };
+      const squad = { seatCount: stations, playerCount: players };
+      expect(quote({ ...rates, ...squad, durationMinutes: minutes }).totalPaise).toBe(total);
+    },
+  );
+
+  it('rounds each station at its own rate', () => {
+    // 9001 / 2 → 4501 and 7001 / 2 → 3501; the sum rounded at the end would be 8001
+    const rates = { hourlyRatePaise: 7001, groupRatesPaise: [9001] };
+    expect(quote({ ...rates, durationMinutes: 30, seatCount: 2, playerCount: 3 }).totalPaise).toBe(
+      8002,
+    );
+  });
+
+  it('throws where the tier has no rate for the players', () => {
+    const rates = { hourlyRatePaise: 15_000, groupRatesPaise: [27_000] };
+    const input = { ...rates, durationMinutes: 60, seatCount: 1 };
+    expect(() => quote({ ...input, playerCount: 3 })).toThrow(RangeError);
+    expect(() => quote({ ...input, playerCount: 0 })).toThrow(RangeError);
   });
 });
 

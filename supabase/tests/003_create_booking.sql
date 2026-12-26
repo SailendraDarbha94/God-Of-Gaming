@@ -1,12 +1,13 @@
 -- 003: create_booking (docs/spec/03-database.md, Functions).
 -- Seed rows used: Pixel Den 00000000-0000-4000-8000-000000000301 with Standard PC tier ...311
--- (12 stations, 8000 paise) and PS5 Lounge tier ...313 (4 stations, 15000 paise); Frame Rate
+-- (12 stations, 8000 paise) and PS5 Lounge tier ...313 (4 stations, 15000 paise, and 27000, 37500 and
+-- 48000 for 2, 3 and 4 players); Frame Rate
 -- ...302 with Pro PC tier ...321; Side Quest ...305 with PS5 tier ...351 (11:00-23:30 daily, no
 -- overnight). Every cafe is open tomorrow between 12:00 and 22:00 IST and closed at 08:00.
 -- Users: 1111... exercises the rules and the per-account caps (GG009), 2222... the capacity and
 -- lazy-expiry paths (the caps would otherwise get in the way), 3333... the opening-hour edges.
 begin;
-select plan(35);
+select plan(54);
 
 create function pg_temp.ist_tomorrow(p_time time) returns timestamptz
 language sql stable as $$
@@ -97,7 +98,7 @@ select throws_ok(
 
 select throws_ok(
   $$select public.create_booking('00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000313',
-                                 pg_temp.ist_tomorrow('12:00'), 60, 5)$$,
+                                 pg_temp.ist_tomorrow('12:00'), 60, 5, 5)$$,
   'GG004', null, 'GG004 when asking for more seats than the tier has'
 );
 
@@ -195,17 +196,17 @@ select lives_ok(
 select set_config('request.jwt.claims', '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}', true);
 select lives_ok(
   $$select public.create_booking('00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000313',
-                                 pg_temp.ist_tomorrow('12:00'), 60, 4)$$,
+                                 pg_temp.ist_tomorrow('12:00'), 60, 4, 4)$$,
   'all four PS5 seats can be held'
 );
 select throws_ok(
   $$select public.create_booking('00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000313',
-                                 pg_temp.ist_tomorrow('12:30'), 60, 1)$$,
+                                 pg_temp.ist_tomorrow('12:30'), 60, 1, 1)$$,
   'GG004', null, 'GG004 when an overlapping hold would exceed capacity'
 );
 select lives_ok(
   $$select public.create_booking('00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000313',
-                                 pg_temp.ist_tomorrow('13:00'), 60, 4)$$,
+                                 pg_temp.ist_tomorrow('13:00'), 60, 4, 4)$$,
   'the adjacent hour is still free'
 );
 
@@ -213,14 +214,14 @@ select lives_ok(
 create temp table lapsed as
 select * from public.create_booking(
   '00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000313',
-  pg_temp.ist_tomorrow('16:00'), 60, 4
+  pg_temp.ist_tomorrow('16:00'), 60, 4, 4
 );
 reset role;
 update public.bookings set hold_expires_at = now() - interval '1 minute' where id = (select id from lapsed);
 set local role authenticated;
 select lives_ok(
   $$select public.create_booking('00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000313',
-                                 pg_temp.ist_tomorrow('16:00'), 60, 4)$$,
+                                 pg_temp.ist_tomorrow('16:00'), 60, 4, 4)$$,
   'a lapsed hold frees its seats for the next caller'
 );
 reset role;
@@ -250,6 +251,84 @@ select throws_ok(
   $$select public.create_booking('00000000-0000-4000-8000-000000000305', '00000000-0000-4000-8000-000000000351',
                                  pg_temp.ist_tomorrow('23:00'), 60, 1)$$,
   'GG003', null, 'GG003 when the session runs past closing time'
+);
+
+-- Prices by the number of players (ADR 0019), as user 4. PS5 Lounge: 15000, 27000, 37500 and 48000 paise an
+-- hour for 1 to 4 players on one console. packages/domain/src/booking.test.ts quotes the same bookings.
+reset role;
+insert into auth.users (id, phone) values ('44444444-4444-4444-8444-444444444444', '919999900004');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-8444-444444444444","role":"authenticated"}', true);
+
+-- One hold at a time, given back at once, so neither the caps nor the four consoles get in the way.
+create function pg_temp.price(p_minutes integer, p_stations integer, p_players integer) returns integer
+language plpgsql as $$
+declare
+  v_hold public.booking_details;
+begin
+  v_hold := public.create_booking('00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000313',
+                                  pg_temp.ist_tomorrow('18:00'), p_minutes, p_stations, p_players);
+  perform public.cancel_booking(v_hold.id);
+  return v_hold.total_paise;
+end;
+$$;
+select is(
+  pg_temp.price(minutes, stations, players), expected,
+  format('%s player(s) on %s console(s) for %s minutes cost %s paise', players, stations, minutes, expected)
+)
+from (values
+  (60, 1, 1, 15000), (60, 1, 2, 27000), (60, 1, 3, 37500), (60, 1, 4, 48000),
+  (120, 1, 4, 96000),
+  (60, 2, 2, 30000),
+  (60, 2, 5, 64500),
+  (90, 3, 7, 137250),
+  (60, 4, 16, 192000)
+) as t (minutes, stations, players, expected);
+
+select throws_ok(
+  format('select pg_temp.price(60, %s, %s)', stations, coalesce(players::text, 'null')),
+  'GG015', null, format('GG015 for %s', what)
+)
+from (values
+  (1, null, 'no number of players where the price depends on it'),
+  (1, 0, 'nobody'),
+  (1, 5, 'five on one console'),
+  (2, 1, 'one player on two consoles'),
+  (2, 9, 'nine on two consoles')
+) as t (stations, players, what);
+select throws_ok(
+  $$select public.create_booking('00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000311',
+                                 pg_temp.ist_tomorrow('18:00'), 60, 1, 1)$$,
+  'GG015', null, 'GG015 for a number of players where the price does not depend on it'
+);
+
+-- Each station is rounded on its own: 7001 paise x 30 min is 3501 and 9001 is 4501, 8002 together with two
+-- and one players, where rounding the sum of 8001 would lose one.
+reset role;
+update public.station_tiers set hourly_rate_paise = 7001, group_rates_paise = '{9001}'
+where id = '00000000-0000-4000-8000-000000000313';
+set local role authenticated;
+select is(pg_temp.price(30, 2, 3), 8002, 'odd paise are rounded per station');
+select throws_ok('select pg_temp.price(30, 1, 3)', 'GG015', null, 'a tier with one group rate takes two players a station');
+
+create temp table squad as
+select * from public.create_booking(
+  '00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000313',
+  pg_temp.ist_tomorrow('18:00'), 60, 2, 3
+);
+reset role;
+update public.station_tiers set hourly_rate_paise = 20000, group_rates_paise = '{}'
+where id = '00000000-0000-4000-8000-000000000313';
+select results_eq(
+  $$select player_count::integer, seat_count::integer, hourly_rate_paise, group_rates_paise, total_paise
+    from public.booking_details where id = (select id from squad)$$,
+  $$values (3, 2, 7001, '{9001}'::integer[], 16002)$$,
+  'the players and both rates are copied, so a later price leaves the hold alone'
+);
+select results_eq(
+  $$select player_count::integer, group_rates_paise from public.booking_details where id = (select id from hold1)$$,
+  $$values (null::integer, '{}'::integer[])$$,
+  'a booking at one rate per station has no number of players'
 );
 
 select * from finish();

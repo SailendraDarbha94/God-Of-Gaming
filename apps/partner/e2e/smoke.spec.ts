@@ -31,7 +31,7 @@ test('staff see a new booking on the board, mark it as seen and find it by its c
 
   await test.step('the new booking is in the banner and in the tab, and its station waits for it', async () => {
     await expect(banner).toContainText(
-      `New app booking: PS5 Lounge, Sat 7:30 pm, 1 seat, code ${BOOKING_CODE}`,
+      `New app booking: PS5 Lounge, Sat 7:30 pm, 3 players on 1 station, code ${BOOKING_CODE}`,
     );
     await expect(page).toHaveTitle(/\(1\) New booking · Pixel Den$/);
     const station = page.getByRole('listitem').filter({ hasText: 'PS5-01' });
@@ -53,7 +53,7 @@ test('staff see a new booking on the board, mark it as seen and find it by its c
     await search.fill(BOOKING_CODE);
     await expect(results.getByRole('listitem')).toHaveCount(1);
     await expect(results).toContainText('Sat, 26 Dec, 7:30 pm to 9:30 pm');
-    await expect(results).toContainText('₹300 at the listed rate');
+    await expect(results).toContainText('₹750 at the listed rate');
     await search.clear();
   });
 

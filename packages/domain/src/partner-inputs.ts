@@ -3,6 +3,7 @@ import { LISTING_RULES } from './constants';
 import { OpeningHours } from './entities';
 import { CafeMemberRole, StationKind } from './enums';
 import { formatPaise } from './money';
+import { takesGroupRates } from './pricing';
 import { err, ok, type Result } from './result';
 import { Slug, Uuid } from './scalars';
 import { parseHHMM } from './time';
@@ -66,6 +67,8 @@ export const TierInput = z.object({
   name: z.string(),
   description: z.string().nullable(),
   hourlyRatePaise: FormNumber,
+  /** For 2, 3 and 4 players; empty for one price a station. */
+  groupRatesPaise: z.array(FormNumber),
   specs: z.record(z.string(), z.string()),
   sortOrder: FormNumber,
 });
@@ -135,16 +138,11 @@ export function validateTier(input: unknown): Result<TierInput, FieldIssue[]> {
     ),
   };
   const { tierNameMin, tierNameMax, tierDescriptionMax, tierSortOrderMax } = LISTING_RULES;
-  const { hourlyRateMinPaise, hourlyRateMaxPaise } = LISTING_RULES;
   return resultOf(tier, [
     ...lengthIssues('name', tier.name, { min: tierNameMin, max: tierNameMax }),
     ...lengthIssues('description', tier.description ?? '', { max: tierDescriptionMax }),
-    ...rangeIssues('hourlyRatePaise', tier.hourlyRatePaise, {
-      min: hourlyRateMinPaise,
-      max: hourlyRateMaxPaise,
-      whole: true,
-      message: `Use ${formatPaise(hourlyRateMinPaise)} to ${formatPaise(hourlyRateMaxPaise)} an hour`,
-    }),
+    ...rateIssues('hourlyRatePaise', tier.hourlyRatePaise),
+    ...groupRateIssues(tier),
     ...rangeIssues('sortOrder', tier.sortOrder, {
       min: 0,
       max: tierSortOrderMax,
@@ -336,6 +334,37 @@ function rangeIssues(
   return value >= rule.min && value <= rule.max && isWhole
     ? []
     : [{ path, code: 'out_of_range', message: rule.message }];
+}
+
+function rateIssues(path: string, paise: number): FieldIssue[] {
+  const { hourlyRateMinPaise, hourlyRateMaxPaise } = LISTING_RULES;
+  return rangeIssues(path, paise, {
+    min: hourlyRateMinPaise,
+    max: hourlyRateMaxPaise,
+    whole: true,
+    message: `Use ${formatPaise(hourlyRateMinPaise)} to ${formatPaise(hourlyRateMaxPaise)} an hour`,
+  });
+}
+
+/** Rates for more players: on a kind they share, for at most four, and never less than for fewer. */
+function groupRateIssues({ kind, hourlyRatePaise, groupRatesPaise }: TierInput): FieldIssue[] {
+  if (groupRatesPaise.length > 0 && !takesGroupRates(kind)) {
+    const message = 'Only consoles are priced by the number of players';
+    return [{ path: 'groupRatesPaise', code: 'invalid_format', message }];
+  }
+  if (groupRatesPaise.length > LISTING_RULES.groupRatesMax) {
+    const message = `Price at most ${LISTING_RULES.groupRatesMax + 1} players`;
+    return [{ path: 'groupRatesPaise', code: 'too_long', message }];
+  }
+  const rates = [hourlyRatePaise, ...groupRatesPaise];
+  return groupRatesPaise.flatMap((paise, index): FieldIssue[] => {
+    const path = `groupRatesPaise.${index}`;
+    const issues = rateIssues(path, paise);
+    // A comparison with a price left empty is false, and that price has its own issue.
+    return issues.length === 0 && paise < (rates[index] ?? NaN)
+      ? [{ path, code: 'out_of_range', message: 'Not less than the price for fewer players' }]
+      : issues;
+  });
 }
 
 function slugIssues(path: string, slug: string): FieldIssue[] {

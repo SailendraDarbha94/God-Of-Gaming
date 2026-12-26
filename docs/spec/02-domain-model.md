@@ -38,7 +38,7 @@ City          { id: Uuid; slug: Slug; name: string; state: string; isLive: boole
 Area          { id: Uuid; citySlug: Slug; slug: Slug; name: string; lat: number; lng: number }
 OpeningHours  { weekday: Weekday; opensAt: HHMM; closesAt: HHMM; isOvernight: boolean }
 StationTier   { id: Uuid; cafeId: Uuid; kind: StationKind; name: string; description: string | null;
-                hourlyRatePaise: Paise; stationCount: number; bookableStationCount: number;
+                hourlyRatePaise: Paise; groupRatesPaise: Paise[]; stationCount: number; bookableStationCount: number;
                 specs: Record<string, string>; sortOrder: number }
 Game          { id: Uuid; slug: Slug; name: string; kinds: StationKind[] }
 CafeImage     { id: Uuid; url: string; alt: string; sortOrder: number }
@@ -57,10 +57,12 @@ Promotion     { id: Uuid; slug: Slug; title: string; summary: string; body: stri
 Profile       { id: Uuid; displayName: string | null; phone: string | null; homeCitySlug: Slug | null }
 AvailabilitySlot    { startsAt: IsoInstant; freeSeats: number }
 AvailabilityRequest { tierId: Uuid; day: LocalDate; durationMinutes: Minutes; stepMinutes?: Minutes }  // step defaults to 30
-BookingRequest      { cafeId: Uuid; tierId: Uuid; startsAt: IsoInstant; durationMinutes: Minutes; seatCount: number }
+BookingRequest      { cafeId: Uuid; tierId: Uuid; startsAt: IsoInstant; durationMinutes: Minutes; seatCount: number;
+                      playerCount: number | null }
 BookingSeat   { stationId: Uuid; stationLabel: string; releasedAt: IsoInstant | null }
 Booking       { id: Uuid; cafe: CafeRef; tier: { id: Uuid; name: string; kind: StationKind }; status: BookingStatus;
-                startsAt: IsoInstant; endsAt: IsoInstant; seatCount: number; hourlyRatePaise: Paise; totalPaise: Paise; lockFeePaise: Paise;
+                startsAt: IsoInstant; endsAt: IsoInstant; seatCount: number; playerCount: number | null;
+                hourlyRatePaise: Paise; groupRatesPaise: Paise[]; totalPaise: Paise; lockFeePaise: Paise;
                 holdExpiresAt: IsoInstant | null; source: BookingSource; seats: BookingSeat[]; createdAt: IsoInstant }
 ```
 
@@ -68,7 +70,9 @@ Booking       { id: Uuid; cafe: CafeRef; tier: { id: Uuid; name: string; kind: S
 
 Counts are integers in the schemas: `seatCount`, `stationCount`, `bookableStationCount`, `freeSeats` and `sortOrder` are `z.number().int()` (the counts also `.nonnegative()`), so `seatCount: 2.5` fails parsing instead of slipping through the `1 ≤ seats ≤ 10` rule.
 
-`Booking.cafe`, `Booking.tier` and `BookingSeat.stationLabel` are the names at hold time (copied into `bookings` and `booking_seats`, see `03-database.md`), not live catalog values; `Booking.hourlyRatePaise` is the rate copied at hold time (`bookings.hourly_rate_paise`), so the hold and review screens can show "₹120/hr × 2 h × 3 seats" without re-reading the tier.
+`Booking.cafe`, `Booking.tier` and `BookingSeat.stationLabel` are the names at hold time (copied into `bookings` and `booking_seats`, see `03-database.md`), not live catalog values; `Booking.hourlyRatePaise` and `groupRatesPaise` are the rates copied at hold time, so the hold screen can say what the total is made of without re-reading the tier.
+
+`groupRatesPaise` holds the prices of one station for an hour with 2, 3 and 4 players on it, in that order, and `hourlyRatePaise` is then the price for one (ADR 0019). It is empty where the price does not depend on the players, which is always so on `pc`, `vr` and `sim_racing`. `playerCount` is how many play in all, over `seatCount` stations; it is null exactly when `groupRatesPaise` is empty.
 
 `Profile.phone` is digits without `+` (`919999900001`), exactly as GoTrue stores `auth.users.phone`; the sign-in screen sends `+91…` and `+` is rendered only at the display edge.
 
@@ -79,7 +83,7 @@ What a cafe's own people see (iteration 2, `partner.ts`). They come from the par
 ```ts
 Station            { id: Uuid; tierId: Uuid; label: string; isActive: boolean; isAppBookable: boolean }
 PartnerTier        { id: Uuid; kind: StationKind; name: string; description: string | null; hourlyRatePaise: Paise;
-                     specs: Record<string, string>; sortOrder: number; stations: Station[] }
+                     groupRatesPaise: Paise[]; specs: Record<string, string>; sortOrder: number; stations: Station[] }
 CafeClosure        { id: Uuid; startsAt: IsoInstant; endsAt: IsoInstant; note: string | null }
 TermsAcceptance    { version: string; acceptedAt: IsoInstant }
 PartnerArea        { id: Uuid; slug: Slug; name: string; citySlug: Slug; cityName: string; cityIsLive: boolean }
@@ -101,14 +105,14 @@ PartnerBookingSeat { stationId: Uuid; stationLabel: string; startsAt: IsoInstant
 PartnerBooking     { id: Uuid; code: string; cafe: { id: Uuid; name: string };
                      tier: { id: Uuid; name: string; kind: StationKind }; source: BookingSource;
                      blockKind: BlockKind | null; note: string | null; status: BookingStatus;
-                     startsAt: IsoInstant; endsAt: IsoInstant; seatCount: number; hourlyRatePaise: Paise;
-                     totalPaise: Paise; holdExpiresAt: IsoInstant | null; createdAt: IsoInstant;
+                     startsAt: IsoInstant; endsAt: IsoInstant; seatCount: number; playerCount: number | null;
+                     hourlyRatePaise: Paise; totalPaise: Paise; holdExpiresAt: IsoInstant | null; createdAt: IsoInstant;
                      acknowledgedAt: IsoInstant | null; checkedInAt: IsoInstant | null; closedAt: IsoInstant | null;
                      cancelReason: string | null; noShowGraceMinutes: number | null /* the booking's copy */;
                      seats: PartnerBookingSeat[] }
 ```
 
-A `PartnerTier` lists every station, inactive and unpledged ones included; the public `StationTier` only counts active ones. `CafeInvite.phone` is stored digits, like `Profile.phone`. `PartnerBooking` is an app booking or a counter block, `code` is `bookingCode(id)`, and nothing in it says who the player is (ADR 0017); a block has no price.
+A `PartnerTier` lists every station, inactive and unpledged ones included; the public `StationTier` only counts active ones. `CafeInvite.phone` is stored digits, like `Profile.phone`. `PartnerBooking` is an app booking or a counter block, `code` is `bookingCode(id)`, and nothing in it says who the player is (ADR 0017); a block has no price and no number of players.
 
 What they send (`partner-inputs.ts`):
 
@@ -117,7 +121,8 @@ NewCafeInput       { slug: string; name: string; areaId: string; addressLine: st
 CafeDetailsInput   { name: string; areaId: string; addressLine: string; lat: number; lng: number; description: string;
                      amenities: string[]; whatsapp: string | null /* E.164 */; mapsUrl: string | null }
 TierInput          { id: Uuid | null /* null for a new tier */; kind: StationKind; name: string;
-                     description: string | null; hourlyRatePaise: number; specs: Record<string, string>; sortOrder: number }
+                     description: string | null; hourlyRatePaise: number; groupRatesPaise: number[] /* [] for one price a station */;
+                     specs: Record<string, string>; sortOrder: number }
 StationInput       { label: string; isAppBookable: boolean }
 InviteInput        { cafeId: Uuid; phone: string /* E.164 */; role: CafeMemberRole }
 ```
@@ -137,6 +142,7 @@ BookingErrorCode =
   'not_found' |
   'invalid_state' |
   'limit_reached' |
+  'no_rate_for_players' |
   'unknown';
 class BookingError extends Error {
   code: BookingErrorCode;
@@ -190,6 +196,8 @@ LISTING_RULES = {
   tierSortOrderMax: 99,
   hourlyRateMinPaise: 1000,
   hourlyRateMaxPaise: 500000,
+  groupRatesMax: 3,
+  groupRateKinds: ['ps5', 'xbox', 'switch', 'other'],
   specsMaxKeys: 12,
   specValueMax: 60,
   stationLabelMax: 16,
@@ -237,11 +245,20 @@ Booking rules:
 
 - `validateBookingRequest(req: unknown, now: IsoInstant, options?: { minLeadMinutes?: Minutes }): Result<BookingRequest, ValidationIssue[]>` — `minLeadMinutes` is `effectiveLeadMinutes(cafe)` where the cafe is known, and otherwise the global minimum. It parses with Zod, then checks: duration within rules and a multiple of step; seat count within rules; start is a multiple of 30 minutes in IST; start ≥ now + minLeadMinutes; start ≤ now + maxLeadDays. `ValidationIssue = { path: string; code: ValidationIssueCode; message: string }` with `ValidationIssueCode = 'invalid_shape' | 'duration_out_of_range' | 'duration_not_multiple_of_step' | 'seat_count_out_of_range' | 'start_not_aligned' | 'start_too_soon' | 'start_too_far'`; a shape failure is returned alone, otherwise every failed rule is reported at once, so the apps map issues to copy by `code`, never by message.
 - `effectiveLeadMinutes(cafe): Minutes` — the notice a start at this cafe needs: `max(BOOKING_RULES.minLeadMinutes, cafe.appNoticeMinutes)`, as in `create_booking`.
-- `quote({ hourlyRatePaise, durationMinutes, seatCount }): { perSeatPaise: Paise; totalPaise: Paise }` — `perSeat = Math.round(rate × minutes / 60)`, `total = perSeat × seats`. `Math.round` rounds halves up, which equals SQL `round(numeric)` (ties away from zero) for non-negative values; the test pins odd-paise rates: 8025 paise, 30 min, 1 seat → 4013; 8025, 90 min, 3 seats → 36114 (12037.5 → 12038 × 3).
+- `quote({ hourlyRatePaise, groupRatesPaise, durationMinutes, seatCount, playerCount }): { totalPaise: Paise }` — the sum over the stations of `Math.round(rate × minutes / 60)`, with each station's rate as under Pricing. It throws for a squad the tier has no rate for. `Math.round` rounds halves up, which equals SQL `round(numeric)` (ties away from zero) for non-negative values; the test pins odd-paise rates: 8025 paise, 30 min, 1 seat → 4013; 8025, 90 min, 3 seats → 36114 (12037.5 → 12038 × 3); 7001 for one player and 9001 for two, 30 min, 3 players on 2 stations → 8002 (4500.5 → 4501, and 3500.5 → 3501).
 - `holdExpiresAt(now: IsoInstant, minutes = BOOKING_RULES.holdMinutes): IsoInstant`
 - `hasLapsed(booking, now): boolean` — a hold whose timer has run out, which the database still calls `held` until something sweeps it; `effectiveStatus(booking, now): BookingStatus` reads it as `expired`. For display: whether a hold can still be confirmed is the server's verdict.
 - `bookingCode(id: Uuid): string` — the last six hexadecimal characters of the id, in capitals (`…-0000009000a1` → `9000A1`): what the player shows at the desk and staff search for. The last six, because sample ids share a prefix. Not unique across all bookings, though hardly ever repeated within one cafe's week, so a search shows every match.
 - `canTransition(from: BookingStatus, to: BookingStatus): boolean` — held → confirmed | cancelled | expired; confirmed → cancelled | completed | no_show; everything else false.
+
+Pricing (ADR 0019; `StationRates` is `{ hourlyRatePaise, groupRatesPaise }`, `Squad` is `{ seatCount, playerCount }`):
+
+- `takesGroupRates(kind): boolean` — whether players share a station of this kind (`LISTING_RULES.groupRateKinds`).
+- `maxPlayersPerStation(rates): number | null` — one more than there are group rates; null without any.
+- `splitPlayers(playerCount, stationCount): number[]` — players on each station, as evenly as they go and the fuller ones first: 5 on 2 is `[3, 2]`.
+- `hasRateFor(rates, squad): boolean` — what `create_booking` checks before it answers `GG015`: with group rates, at least one player a station and no more than each has a rate for; without them, `playerCount` null.
+- `stationRatePaise(rates, players): Paise` — what a station with so many players costs an hour. It throws where there is no such rate.
+- `formatTierRate(rates): string` — `₹80/hr`, or `from ₹150/hr` with group rates; `formatRateCard(rates): string | null` — `Per hour: 1 player ₹150, 2 players ₹270`, with no line break inside a pair, or null; `formatSquad(squad): string` — `2 seats`, or `4 players on 1 station`.
 
 Listing rules (iteration 2):
 
@@ -258,7 +275,7 @@ Counter (iteration 2, M3):
 Money and text:
 
 - `formatPaise(paise: Paise, opts?: { alwaysShowPaise?: boolean }): string` — `₹120`, `₹62.50`, `₹1,250` with `en-IN` grouping: the rupee integer goes through `Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })` and the paise are appended exactly (no floating-point division).
-- `formatHourlyRate(paise: Paise): string` — `₹120/hr`, the per-hour form both apps show for a tier.
+- `formatHourlyRate(paise: Paise): string` — `₹120/hr`, one price per hour; what a tier shows is `formatTierRate`.
 - `formatCount(count: number, noun: string, plural?: string): string` — `1 seat`, `12 stations`, `6 cafes`; the plural defaults to `noun + 's'`.
 - `INDIA_DIAL_CODE` (`+91`), `normaliseIndianMobileInput(text): string` — what was typed, pasted or autofilled as the ten local digits; `toIndianMobileE164(input): string | null` — the `+91…` form sign-in sends, or null for anything that is not an Indian mobile number. Both apps' sign-in uses them.
 - `phoneDigits(e164): string` — E.164 to stored digits; `formatPhoneDigits(digits): string` — `919876543210` as `+91 98765 43210`, any other number with only its `+`. `whatsappUrl(e164): string` — `https://wa.me/919876543210`, a chat with that number.
@@ -269,7 +286,7 @@ Money and text:
 ## Invariants (tested)
 
 1. A booking's `endsAt` is `startsAt + durationMinutes` and is inside opening hours.
-2. `booking.totalPaise === quote({ hourlyRatePaise: booking.hourlyRatePaise, durationMinutes: minutesBetween(booking.startsAt, booking.endsAt), seatCount: booking.seatCount }).totalPaise` (the rate is copied at hold time, not referenced, so later price changes do not alter past bookings, and the invariant is checkable from a `Booking` alone).
+2. `booking.totalPaise === quote({ ...booking, durationMinutes: minutesBetween(booking.startsAt, booking.endsAt) }).totalPaise` (the rates and the number of players are copied at hold time, not referenced, so later price changes do not alter past bookings, and the invariant is checkable from a `Booking` alone).
 3. Status transitions follow `canTransition`.
 4. Slot starts never produce a session that ends after closing.
 5. Overnight hours: a Friday `22:00`–`02:00` window contains Saturday `00:30`–`01:30` IST.
