@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CafeInvite, CafeMember, PartnerCafe, PartnerCafeSummary } from './partner';
+import { CafeInvite, CafeMember, PartnerBooking, PartnerCafe, PartnerCafeSummary } from './partner';
 
 const id = (suffix: number): string =>
   `00000000-0000-4000-8000-${suffix.toString().padStart(12, '0')}`;
@@ -109,5 +109,49 @@ describe('CafeMember and CafeInvite', () => {
     };
     expect(CafeInvite.parse(invite)).toEqual(invite);
     expect(CafeInvite.safeParse({ ...invite, role: 'operator' }).success).toBe(false);
+  });
+});
+
+describe('PartnerBooking', () => {
+  const booking: PartnerBooking = {
+    id: id(910001),
+    code: '910001',
+    cafe: { id: id(301), name: 'Pixel Den' },
+    tier: { id: id(313), name: 'PS5 Lounge', kind: 'ps5' },
+    source: 'app',
+    blockKind: null,
+    note: null,
+    status: 'confirmed',
+    startsAt: '2026-11-20T12:30:00Z',
+    endsAt: '2026-11-20T14:30:00Z',
+    seatCount: 1,
+    hourlyRatePaise: 15000,
+    totalPaise: 30000,
+    holdExpiresAt: null,
+    createdAt: '2026-11-20T06:30:00Z',
+    acknowledgedAt: null,
+    checkedInAt: null,
+    closedAt: null,
+    cancelReason: null,
+    noShowGraceMinutes: 15,
+    seats: [
+      {
+        stationId: id(31301),
+        stationLabel: 'PS5-01',
+        startsAt: '2026-11-20T12:30:00Z',
+        endsAt: '2026-11-20T14:30:00Z',
+        releasedAt: null,
+      },
+    ],
+  };
+
+  it('drops anything that would say who the player is', () => {
+    expect(
+      PartnerBooking.parse({ ...booking, userId: id(1), phone: '919999800001', displayName: 'A' }),
+    ).toEqual(booking);
+  });
+
+  it('refuses a kind of block it does not know', () => {
+    expect(PartnerBooking.safeParse({ ...booking, blockKind: 'walk-in' }).success).toBe(false);
   });
 });

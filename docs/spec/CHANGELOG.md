@@ -2,6 +2,45 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-26 — Iteration 2, M3: the counter board and the founder's list in the partner app
+
+The last of M3's parts: staff see a new booking and hear it, and the founder sees the ones that no cafe has noticed.
+
+- `apps/partner/src/features/board/`, `src/app/(app)/cafes/[cafeId]/board/` — the floor and the list, new bookings and "Seen", the alert sound, a player's cancellation, search by code, "Keep screen on". `floor.ts`, `alerts.ts` and `search.ts` hold the rules and their tests.
+- `src/features/ops/`, `src/app/(app)/ops/` — "Needs attention", with the player's number on request; `OperatorScreen`, which "New draft cafe" now shares.
+- `src/features/cafes/` — the board is where `/`, `/cafes`, the switcher and the navigation bar lead.
+- `src/lib/clock.ts`, `useNow.ts` — the server's time for the screens, the same clock the repositories had.
+- `e2e/smoke.spec.ts` — M3's acceptance as an end-to-end test, which CI's existing step runs.
+- `apps/web/src/app/privacy/`, `apps/partner/src/app/privacy/` — what a cafe receives about a booking, and that the platform can look up a player's number to reach them about one (ADR 0017). Both stay drafts.
+- `docs/spec/09-partner-app.md`, `README.md` — status, decisions, findings and layout.
+- Differs from the plan (`iteration-2/05-partner-app.md`): the walk-in that M3's acceptance names comes with M4, which has its database functions; arrow keys between stations come with the first action on them, M4 too; nothing links to the read-only overview any more; dates in the banner read "Sat, 28 Nov", as everywhere else.
+- Evidence (26 December): Vitest and the end-to-end tests pass. In Chromium at 360 and 1,366 px there is no horizontal scroll. Against the pinned CLI's stack, from the browser: bookings a player made one and twelve days ahead reached an open board with the next poll, 30 seconds at most, with the sound and the title; "Mark all seen"; the player's cancellation, once, with the sound; no connection and back; sound off after a reload and in a new tab; someone removed from the cafe while its board was open; the founder's list, the number it shows on request and its line in the audit log.
+- Measured (26 December, Chrome 159 on Linux): a hidden tab keeps polling, every 31 seconds for the eight and a half minutes it was watched (`09-partner-app.md`, Status, M3).
+- Not done: nobody has listened to the sound, because the test machine has no speakers; that it plays was read from the calls to the Web Audio API. Windows, Edge, Android, iOS, a locked phone, a screen reader and a hosted project are the by-hand checks of `iteration-2/06-verification.md`, and still to do.
+
+## 2026-12-26 — Iteration 2, M3: the booking code, and the counter in the shared packages
+
+The second of M3's parts: both apps read the same code off a booking, and the partner app has everything the board needs to show, on a stack and on sample data.
+
+- `packages/domain` — `PartnerBooking`, `BlockKind`, `bookingCode`, `openingDayOf`, `boardRange` and `isUnacknowledged`; `hasLapsed` and `effectiveStatus` move here from the player app, as the plan had them. `COUNTER_RULES` and `OPERATOR_RULES` hold the numbers M3 uses.
+- `packages/data` — `CounterRepository` over the four functions and over the fixture world, held together by the contract suite; the world's bookings keep what only the cafe sees; the sample board at Pixel Den (`08-sample-data.md`).
+- `apps/player` — the booking code on the booking screen and on every card of "My bookings".
+- `docs/spec/02-domain-model.md`, `04-packages.md`, `06-player-app.md`, `08-sample-data.md` — the same.
+- Differs from the plan (`iteration-2/04-packages.md`): `counterActions` waits for M4, when a booking has more than one action; until then `isUnacknowledged` answers the only question. `BlockKind` comes now and not with M4, because the board has to read blocks before it can make them.
+- Evidence (26 December): the contract suites pass on fixtures and, all five files, against the pinned CLI's stack; the row in the mapper's test was recorded there.
+- Not done: the player app's screens were not run, on a phone or a simulator.
+
+## 2026-12-26 — Iteration 2, M3: what the counter reads, in the database
+
+The first of M3's parts: a cafe can read its own bookings and say it has seen them, and the founder sees the ones nobody has.
+
+- `supabase/migrations/20261117121800_partner_bookings.sql` — `partner_bookings`, `acknowledge_bookings`, `operator_unacknowledged_bookings` and `operator_booker_phone`, with the names and contracts of the plan (`iteration-2/03-database.md`).
+- `supabase/tests/009_counter.sql`, `001_schema.sql` — the four functions, and their grants.
+- `packages/data/src/database.types.ts` — regenerated.
+- `docs/spec/03-database.md` — the functions and the test file.
+- Decided here: no list of ids at all is refused like a list that is too long, and so is a range with an open end, instead of quietly answering nothing. A booking whose player has no number answers `GG007`, because a deleted account (M7) leaves its bookings without a user.
+- Evidence (26 December, with the pinned CLI's stack in Docker): all ten pgTAP files pass, 625 tests, and fifteen deliberate breakages of the new functions each fail `009_counter.sql`.
+
 ## 2026-12-25 — Iteration 2, M2: team, preview and publishing in the partner app
 
 The last of M2's six parts: a cafe goes from a draft to listed, with its owner's agreement, in the partner app alone.

@@ -93,6 +93,20 @@ The seeded invites are pending, name no inviter, and expire on 2099-12-31 23:59 
 
 On fixtures any number signs in with `123456`, and these five behave as the table says; the operator is built in there.
 
+## Board content, on fixtures only
+
+`sharedFixtureWorld()`, and so the partner app on fixtures, starts with these rows at Pixel Den, placed around the clock's time whatever the opening hours. The seed has no bookings, and a world made for a test has none unless it passes `sampleBookings: true`.
+
+| id               | Kind                                        | Tier and stations          | Time                                                                     | State                                    |
+| ---------------- | ------------------------------------------- | -------------------------- | ------------------------------------------------------------------------ | ---------------------------------------- |
+| `…-000000910001` | app, 1 seat                                 | PS5 Lounge, `PS5-01`       | from the next half hour (so inside its check-in window), for 120 minutes | confirmed, not acknowledged (the banner) |
+| `…-000000910002` | app, 3 seats                                | Standard PC, `STD-01`–`03` | from the half hour before now, for 120 minutes                           | confirmed, acknowledged, checked in      |
+| `…-000000910003` | counter block, walk-in, note "Window seats" | Standard PC, `STD-04`      | from 15 minutes ago, for 60 minutes                                      | confirmed                                |
+| `…-000000910004` | counter block, phone, 2 seats               | Premium PC, `PRM-01`–`02`  | the next 20:00 IST, for 120 minutes                                      | confirmed                                |
+| `…-000000910005` | app, 1 seat                                 | Standard PC, `STD-05`      | from the first half hour at least 120 minutes ahead, for 60 minutes      | held, with a live hold                   |
+
+The app bookings belong to two invented players, `…-000000920001` and `…-000000920002`, who have no phone number, so the founder's page has none to show for them. Row 1 was made 12 minutes ago, which puts it on that page too. The codes are the last six characters of the ids.
+
 ## Promotions, ids `…-0000000004NN`
 
 | slug                     | title                                       | cafe                      | city      | starts (IST)     | ends (IST)       | featured | CTA                                                            |

@@ -53,7 +53,7 @@ src/
   index.ts            re-exports everything public
   scalars.ts  enums.ts  entities.ts  booking.ts  errors.ts  result.ts  constants.ts
   time.ts  hours.ts  money.ts  slug.ts  counts.ts
-  partner.ts  partner-inputs.ts  listing-rules.ts  partner-errors.ts  phone.ts     iteration 2
+  partner.ts  partner-inputs.ts  counter.ts  listing-rules.ts  partner-errors.ts  phone.ts     iteration 2
   *.test.ts           colocated Vitest tests
 ```
 
@@ -115,27 +115,32 @@ src/
     index.ts                   barrel for the "./fixtures" export
     bengaluru.ts               the sample dataset (08-sample-data.md) typed with domain schemas; same UUIDs as seed.sql
     session-store.ts           the in-memory session shared by the fixture auth gateway and the fixture repositories
-    world.ts                   FixtureWorld, createFixtureWorld({ now, session? }), sharedFixtureWorld() — the state the
+    world.ts                   FixtureWorld, createFixtureWorld({ now, session?, sampleBookings? }), sharedFixtureWorld() — the state the
                                fixture repositories share: the seven cafes, memberships, invites, terms, closures, bookings;
                                it holds the state and the look-ups, the repositories the rules
+    stored-booking.ts          a booking as the world keeps it: the player's Booking and the columns only the cafe sees
+    sample-bookings.ts         the board content of 08-sample-data.md, around the world's clock
     settle.ts                  resolves fixture promises on a microtask, so callers never observe synchronous completion
   factory.ts                   createCatalogRepository(options) / createBookingRepository(options) / createAuthGateway(options)
                                where options = { source: 'supabase', client } | { source: 'fixtures', now?, world? }
   partner/                     iteration 2
     index.ts                   barrel for the "./partner" export; also re-exports DataError, because the partner app may not
                                import the package root
-    repositories.ts            interfaces PartnerRepositories { partner, listing, membership }, PartnerRepository,
-                               ListingRepository and MembershipRepository
+    repositories.ts            interfaces PartnerRepositories { partner, listing, membership, counter }, PartnerRepository,
+                               ListingRepository, MembershipRepository and CounterRepository
     create.ts                  createPartnerRepositories(options), here and not in factory.ts so that banning this one subpath
                                keeps the partner code out of the website and the player app
     supabase-partner.ts        rpc('is_platform_operator'), rpc('accept_cafe_invites'), rpc('partner_cafes'), rpc('partner_cafe')
     supabase-listing.ts        the Listing and Publishing functions of 03-database.md, one method each
     supabase-membership.ts     the Membership functions
-    fixture-source.ts          what the three fixture repositories share: the world, its clock, the caller
+    supabase-counter.ts        the Counter and operator functions
+    fixture-source.ts          what the four fixture repositories share: the world, its clock, the caller
     fixture-partner.ts         the same three over a FixtureWorld
     fixture-listing.ts
     fixture-membership.ts
-    mappers.ts                 toPartnerCafe, toPartnerCafeSummary, toAcceptedInvite, toCafeMember, toCafeInvite
+    fixture-counter.ts
+    mappers.ts                 toPartnerCafe, toPartnerCafeSummary, toAcceptedInvite, toCafeMember, toCafeInvite,
+                               toPartnerBooking
     mappers.test.ts            the recorded partner_cafe document and rows → expected domain objects
     errors.ts                  mapPartnerError(error): PartnerError
     errors.test.ts
@@ -162,7 +167,7 @@ Auth: `AuthSession = { userId: Uuid; phone: string | null; expiresAt: IsoInstant
 
 Fixtures emulate RLS: only live cities, areas of live cities, live cafes in live cities and published promotions are visible (Pune and Hyderabad are in the dataset but hidden). The fixture booking repository sweeps lapsed holds before every operation, so a lapsed hold reads as `expired` in `listMine` at once, whereas on Supabase it reads `held` until the next cron tick or the next hold on that tier; the contract suite asserts only outcomes both share. Fixture ids are deterministic: bookings `00000000-0000-4000-8000-000000900001`, `…900002` per world; users `fixtureId(<last 12 digits of the phone>)`.
 
-The fixture repositories and the fixture auth gateway share a `FixtureWorld`, as the Supabase ones share a database: a booking the player makes shows in the cafe's unacknowledged count, and an accepted invite in "My cafes". Without one in the options they use `sharedFixtureWorld()`, one per process or browser tab, on the system clock; `now` alone changes the clock a repository reads, not the world. A test gives each person their own `session` over one world. The fixture repositories follow the SQL functions step by step over it and throw the same codes. The public catalog keeps reading `bengaluru.ts`, so the draft cafe exists only in the world, and an edit made there shows in `PartnerRepository.getCafe` and in what can be booked, never in `CatalogRepository`.
+The fixture repositories and the fixture auth gateway share a `FixtureWorld`, as the Supabase ones share a database: a booking the player makes shows in the cafe's unacknowledged count, and an accepted invite in "My cafes". Without one in the options they use `sharedFixtureWorld()`, one per process or browser tab, on the system clock and with the sample bookings of `08-sample-data.md` on Pixel Den's board, which a world made with `createFixtureWorld` has only when it asks for them; `now` alone changes the clock a repository reads, not the world. A test gives each person their own `session` over one world. The fixture repositories follow the SQL functions step by step over it and throw the same codes. The public catalog keeps reading `bengaluru.ts`, so the draft cafe exists only in the world, and an edit made there shows in `PartnerRepository.getCafe` and in what can be booked, never in `CatalogRepository`.
 
 `mapPartnerError`: `GG001`, `42501`, `PGRST301`–`303` → `auth_required`; `GG004` → `not_enough_seats`; `GG005` → `seat_conflict`; `GG007`, `PGRST116` → `not_found`; `GG008` → `invalid_state`; `GG010` → `forbidden`; `GG011` → `invalid_input`; `GG012` → `conflict`; `GG013` → `last_owner`; `GG014` → `not_ready`; anything else → `unknown`, keeping the `PostgrestError` as `cause`. A fetch that never got a response is a `DataError('transport')`, as for bookings.
 
@@ -227,6 +232,17 @@ interface MembershipRepository {
   revokeInvite(inviteId: Uuid): Promise<void>;
   removeMember(cafeId: Uuid, userId: Uuid): Promise<void>;
   setMemberRole(cafeId: Uuid, userId: Uuid, role: CafeMemberRole): Promise<void>;
+}
+
+interface CounterRepository {
+  // Plus every unacknowledged confirmed app booking that has not ended, however far ahead.
+  listBookings(
+    cafeId: Uuid,
+    range: { from: IsoInstant; to: IsoInstant },
+  ): Promise<PartnerBooking[]>;
+  acknowledge(cafeId: Uuid, bookingIds: Uuid[]): Promise<number>; // owner and staff
+  listUnacknowledged(olderThanMinutes: number): Promise<PartnerBooking[]>; // operator
+  bookerPhone(bookingId: Uuid): Promise<string>; // operator; digits
 }
 ```
 

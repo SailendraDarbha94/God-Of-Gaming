@@ -6,9 +6,11 @@ import { sharedFixtureSession } from '../fixtures/session-store';
 import { createFixtureWorld } from '../fixtures/world';
 import {
   createPartnerRepositories,
+  FixtureCounterRepository,
   FixtureListingRepository,
   FixtureMembershipRepository,
   FixturePartnerRepository,
+  SupabaseCounterRepository,
   SupabaseListingRepository,
   SupabaseMembershipRepository,
   SupabasePartnerRepository,
@@ -25,10 +27,12 @@ describe('createPartnerRepositories', () => {
     expect(fixtures.partner).toBeInstanceOf(FixturePartnerRepository);
     expect(fixtures.listing).toBeInstanceOf(FixtureListingRepository);
     expect(fixtures.membership).toBeInstanceOf(FixtureMembershipRepository);
+    expect(fixtures.counter).toBeInstanceOf(FixtureCounterRepository);
     const supabase = createPartnerRepositories({ source: 'supabase', client });
     expect(supabase.partner).toBeInstanceOf(SupabasePartnerRepository);
     expect(supabase.listing).toBeInstanceOf(SupabaseListingRepository);
     expect(supabase.membership).toBeInstanceOf(SupabaseMembershipRepository);
+    expect(supabase.counter).toBeInstanceOf(SupabaseCounterRepository);
   });
 
   it.each([

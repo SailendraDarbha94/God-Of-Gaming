@@ -6,6 +6,7 @@ import { fixtureId } from '../fixtures/bengaluru';
 import { FixtureSessionStore } from '../fixtures/session-store';
 import { createFixtureWorld, type FixtureWorld } from '../fixtures/world';
 import { describePartnerRepositories, type PartnerPersona } from '../testing/partner-contract';
+import { FixtureCounterRepository } from './fixture-counter';
 import { FixtureListingRepository } from './fixture-listing';
 import { FixtureMembershipRepository } from './fixture-membership';
 import { FixturePartnerRepository } from './fixture-partner';
@@ -38,6 +39,7 @@ describePartnerRepositories('Fixture partner repositories', () => {
         partner: new FixturePartnerRepository(options),
         listing: new FixtureListingRepository(options),
         membership: new FixtureMembershipRepository(options),
+        counter: new FixtureCounterRepository(options),
       },
       booking: new FixtureBookingRepository(options),
       phone: `+${phone}`,
@@ -239,5 +241,123 @@ describe('FixtureMembershipRepository specifics', () => {
     }
     await team.removeMember(fixtureId(301), userIdForPhone(STAFF));
     expect(await partnerOf(world, STAFF).listMyCafes()).toEqual([]);
+  });
+});
+
+describe('FixtureCounterRepository specifics', () => {
+  /** Tuesday 10 November 2026, 18:10 IST, when Pixel Den is open. */
+  const EVENING: IsoInstant = '2026-11-10T12:40:00Z';
+  const CAFE_ID = fixtureId(301);
+  const RANGE = { from: '2026-11-10T04:30:00Z', to: '2026-11-18T04:30:00Z' };
+
+  function board(at = EVENING) {
+    let now = at;
+    const world = createFixtureWorld({ now: () => now, sampleBookings: true });
+    const counter = (phone: string) =>
+      new FixtureCounterRepository({ world, session: signedIn(phone) });
+    return { world, counter, operator: counter(OPERATOR), moveTo: (to: IsoInstant) => (now = to) };
+  }
+
+  async function staffed(at?: IsoInstant) {
+    const made = board(at);
+    await partnerOf(made.world, STAFF).acceptInvites();
+    return { ...made, staff: made.counter(STAFF) };
+  }
+
+  it('has the sample board of spec 08 at Pixel Den, around its clock', async () => {
+    const { staff } = await staffed();
+    const rows = (await staff.listBookings(CAFE_ID, RANGE)).map((booking) => [
+      booking.code,
+      booking.source,
+      booking.status,
+      booking.seats.map((seat) => seat.stationLabel).join(' '),
+      booking.startsAt,
+      booking.endsAt,
+    ]);
+    expect(rows).toEqual([
+      ['910003', 'counter', 'confirmed', 'STD-04', '2026-11-10T12:25:00Z', '2026-11-10T13:25:00Z'],
+      [
+        '910002',
+        'app',
+        'confirmed',
+        'STD-01 STD-02 STD-03',
+        '2026-11-10T12:30:00Z',
+        '2026-11-10T14:30:00Z',
+      ],
+      ['910001', 'app', 'confirmed', 'PS5-01', '2026-11-10T13:00:00Z', '2026-11-10T15:00:00Z'],
+      [
+        '910004',
+        'counter',
+        'confirmed',
+        'PRM-01 PRM-02',
+        '2026-11-10T14:30:00Z',
+        '2026-11-10T16:30:00Z',
+      ],
+      ['910005', 'app', 'held', 'STD-05', '2026-11-10T15:00:00Z', '2026-11-10T16:00:00Z'],
+    ]);
+  });
+
+  it('puts the phone booking on the next evening once this one has begun', async () => {
+    const { staff } = await staffed('2026-11-10T14:30:00Z');
+    const phoned = (await staff.listBookings(CAFE_ID, RANGE)).find(({ code }) => code === '910004');
+    expect(phoned).toMatchObject({ startsAt: '2026-11-11T14:30:00Z', blockKind: 'phone' });
+  });
+
+  it('leaves one sample booking to be seen, by the cafe and in the list of the founder', async () => {
+    const { world, staff, operator } = await staffed();
+    expect(await partnerOf(world, STAFF).listMyCafes()).toMatchObject([{ unacknowledgedCount: 1 }]);
+    const [unseen, ...rest] = await operator.listUnacknowledged(10);
+    expect(unseen).toMatchObject({ code: '910001', acknowledgedAt: null });
+    expect(rest).toEqual([]);
+    expect(await staff.acknowledge(CAFE_ID, [fixtureId(910001), fixtureId(910003)])).toBe(1);
+    expect(await partnerOf(world, STAFF).listMyCafes()).toMatchObject([{ unacknowledgedCount: 0 }]);
+    expect(await operator.listUnacknowledged(0)).toEqual([]);
+  });
+
+  it('lets the hold on the sample board run out', async () => {
+    const { staff, moveTo } = await staffed();
+    moveTo('2026-11-10T12:50:00Z');
+    const held = (await staff.listBookings(CAFE_ID, RANGE)).find(({ code }) => code === '910005');
+    expect(held).toMatchObject({ status: 'expired', closedAt: null });
+  });
+
+  it('has no number for a counter block, an invented player, or a booking a day after it ended', async () => {
+    const { world, operator, moveTo } = board();
+    await expect(operator.bookerPhone(fixtureId(910003))).rejects.toMatchObject({
+      code: 'invalid_state',
+    });
+    await expect(operator.bookerPhone(fixtureId(910001))).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    const player = new FixtureBookingRepository({ world, session: signedIn(PLAYER) });
+    const booked = await player.createHold({
+      cafeId: CAFE_ID,
+      tierId: fixtureId(313),
+      startsAt: '2026-11-12T12:30:00Z',
+      durationMinutes: 60,
+      seatCount: 1,
+    });
+    moveTo('2026-11-13T13:29:59Z');
+    expect(await operator.bookerPhone(booked.id)).toBe(PLAYER);
+    moveTo('2026-11-13T13:30:00Z');
+    await expect(operator.bookerPhone(booked.id)).rejects.toMatchObject({ code: 'invalid_state' });
+  });
+
+  it('does not let a player cancel once the desk has checked them in', async () => {
+    const world = createFixtureWorld({ now: () => START });
+    const player = new FixtureBookingRepository({ world, session: signedIn(PLAYER) });
+    const booked = await player.createHold({
+      cafeId: CAFE_ID,
+      tierId: fixtureId(313),
+      startsAt: '2026-11-10T08:30:00Z',
+      durationMinutes: 60,
+      seatCount: 1,
+    });
+    const stored = world.bookings.get(booked.id);
+    if (stored === undefined) {
+      throw new Error('the hold is not in the world');
+    }
+    stored.counter = { ...stored.counter, checkedInAt: START };
+    await expect(player.cancel(booked.id)).rejects.toMatchObject({ code: 'invalid_state' });
   });
 });

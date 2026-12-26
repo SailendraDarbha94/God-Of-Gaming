@@ -11,8 +11,11 @@ import { Card } from '../../components/Card';
 import { Text } from '../../components/Text';
 import { formatRatePerHour, formatSeats, formatSession } from '../../lib/format';
 import { spacing } from '../../lib/theme';
+import { BOOKING_CODE_LABEL } from './copy';
 
 export interface BookingSummaryProps {
+  /** What the player shows at the desk; absent on the review step, which has no booking yet. */
+  code?: string;
   cafeName: string;
   tierName: string;
   kind: StationKind;
@@ -27,6 +30,7 @@ export interface BookingSummaryProps {
 
 /** The facts of a booking, shared by the review step and the hold screen. */
 export function BookingSummary({
+  code,
   cafeName,
   tierName,
   kind,
@@ -39,6 +43,16 @@ export function BookingSummary({
 }: BookingSummaryProps) {
   return (
     <Card style={styles.card}>
+      {code === undefined ? null : (
+        <View style={[styles.row, styles.code]}>
+          <Text tone="muted" style={styles.label}>
+            {BOOKING_CODE_LABEL}
+          </Text>
+          <Text variant="heading" selectable style={styles.value}>
+            {code}
+          </Text>
+        </View>
+      )}
       <Row label="Cafe" value={cafeName} />
       <Row label="Station" value={`${tierName} · ${STATION_KIND_LABELS[kind]}`} />
       <Row label="When" value={formatSession(startsAt, endsAt)} />
@@ -75,6 +89,9 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     gap: spacing.md,
+  },
+  code: {
+    alignItems: 'baseline',
   },
   label: {
     width: 80,

@@ -19,8 +19,8 @@ export default function PrivacyPage() {
           <li>The mobile number you sign in with, which is how a cafe adds you.</li>
           <li>Your role at each cafe, and when you joined it.</li>
           <li>
-            What you did in the app for a cafe, such as accepting the partner terms, with your
-            account and the time.
+            What you did in the app for a cafe, such as accepting the partner terms or marking a
+            booking as seen, with your account and the time.
           </li>
         </ul>
         <p>This app has no analytics and no advertising, and we sell nothing about you.</p>
@@ -36,6 +36,17 @@ export default function PrivacyPage() {
           invitations until you join or the invitation ends, after {INVITE_RULES.expiryDays} days at
           the latest. After that no owner sees the number any more, but we keep a record of the
           invitation.
+        </p>
+      </LegalSection>
+      <LegalSection title="What a cafe sees about players">
+        <p>
+          The board shows bookings, not players: a code, the stations, the time, the seats, the
+          status and what it comes to at your listed rate. It never shows a player&apos;s name or
+          number. The player shows the code at the counter.
+        </p>
+        <p>
+          We can look up a player&apos;s number to reach them about a booking, for example if the
+          cafe has to cancel it. Every look is recorded.
         </p>
       </LegalSection>
       <LegalSection title="On this device">

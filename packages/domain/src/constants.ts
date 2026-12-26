@@ -72,6 +72,21 @@ export const CAFE_BOOKING_RULES = {
   graceDefaultMinutes: 15,
 } as const;
 
+/** What the counter functions of spec 03 accept in one call; pgTAP 009 tries the edges. */
+export const COUNTER_RULES = {
+  /** The longest range `partner_bookings` reads. */
+  boardMaxDays: 8,
+  acknowledgeMaxIds: 100,
+} as const;
+
+/** What the operator functions of spec 03 allow; pgTAP 009 again. */
+export const OPERATOR_RULES = {
+  /** How long after a booking ended its booker's number can still be looked up. */
+  bookerPhoneWindowHours: 24,
+  /** How old an unacknowledged booking is before the founder hears of it (ADR 0016). */
+  unacknowledgedDefaultMinutes: 10,
+} as const;
+
 /** `cafe_invites.expires_at` defaults to this long after the invite. */
 export const INVITE_RULES = { expiryDays: 14 } as const;
 

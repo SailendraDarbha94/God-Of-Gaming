@@ -1,8 +1,13 @@
 import {
+  BlockKind,
+  bookingCode,
+  BookingSource,
+  BookingStatus,
   CafeInvite,
   CafeMember,
   CafeMemberRole,
   CafeStatus,
+  PartnerBooking,
   PartnerCafe,
   PartnerCafeSummary,
   PartnerRole,
@@ -47,6 +52,41 @@ const PartnerCafeInvitesRow = z.object({
   role: CafeMemberRole,
   invited_at: InstantColumn,
   expires_at: InstantColumn,
+});
+
+/** The generated types mark every view column nullable, so this states what a real row always carries. */
+const PartnerBookingDetailsRow = z.object({
+  id: z.string(),
+  cafe_id: z.string(),
+  cafe_name: z.string(),
+  tier_id: z.string(),
+  tier_name: z.string(),
+  tier_kind: StationKind,
+  source: BookingSource,
+  block_kind: BlockKind.nullable(),
+  note: z.string().nullable(),
+  status: BookingStatus,
+  starts_at: InstantColumn,
+  ends_at: InstantColumn,
+  seat_count: z.number(),
+  hourly_rate_paise: z.number(),
+  total_paise: z.number(),
+  hold_expires_at: InstantColumn.nullable(),
+  created_at: InstantColumn,
+  acknowledged_at: InstantColumn.nullable(),
+  checked_in_at: InstantColumn.nullable(),
+  closed_at: InstantColumn.nullable(),
+  cancel_reason: z.string().nullable(),
+  no_show_grace_minutes: z.number().nullable(),
+  seats: z.array(
+    z.object({
+      station_id: z.string(),
+      station_label: z.string(),
+      starts_at: InstantColumn,
+      ends_at: InstantColumn,
+      released_at: InstantColumn.nullable(),
+    }),
+  ),
 });
 
 const PartnerCafeDocument = z.object({
@@ -170,6 +210,44 @@ export function toCafeInvite(row: unknown): CafeInvite {
       expiresAt: r.expires_at,
     },
     'CafeInvite',
+  );
+}
+
+/** A `partner_booking_details` row, which the counter and operator functions return. */
+export function toPartnerBooking(row: unknown): PartnerBooking {
+  const r = parseOrThrow(PartnerBookingDetailsRow, row, 'partner_booking_details row');
+  return parseOrThrow(
+    PartnerBooking,
+    {
+      id: r.id,
+      code: bookingCode(r.id),
+      cafe: { id: r.cafe_id, name: r.cafe_name },
+      tier: { id: r.tier_id, name: r.tier_name, kind: r.tier_kind },
+      source: r.source,
+      blockKind: r.block_kind,
+      note: r.note,
+      status: r.status,
+      startsAt: r.starts_at,
+      endsAt: r.ends_at,
+      seatCount: r.seat_count,
+      hourlyRatePaise: r.hourly_rate_paise,
+      totalPaise: r.total_paise,
+      holdExpiresAt: r.hold_expires_at,
+      createdAt: r.created_at,
+      acknowledgedAt: r.acknowledged_at,
+      checkedInAt: r.checked_in_at,
+      closedAt: r.closed_at,
+      cancelReason: r.cancel_reason,
+      noShowGraceMinutes: r.no_show_grace_minutes,
+      seats: r.seats.map((seat) => ({
+        stationId: seat.station_id,
+        stationLabel: seat.station_label,
+        startsAt: seat.starts_at,
+        endsAt: seat.ends_at,
+        releasedAt: seat.released_at,
+      })),
+    },
+    'PartnerBooking',
   );
 }
 

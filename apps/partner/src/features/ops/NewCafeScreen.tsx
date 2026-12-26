@@ -1,16 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { TextField } from '@/components/form/fields';
 import { Form } from '@/components/form/Form';
 import { SaveRow } from '@/components/form/SaveRow';
 import { useDraft, useForm } from '@/components/form/useForm';
-import { Skeleton } from '@/components/Skeleton';
-import { ErrorState } from '@/components/StateMessage';
-import { copy as cafesCopy, loadErrorMessage } from '@/features/cafes/copy';
-import { useIsOperator } from '@/features/cafes/queries';
 import { AreaField } from '@/features/listing/AreaField';
 import { copy as listingCopy } from '@/features/listing/copy';
 import { PositionFields } from '@/features/listing/PositionFields';
@@ -18,6 +13,7 @@ import { saveErrorMessage } from '@/lib/save-error';
 
 import { copy } from './copy';
 import { checkNewCafe, EMPTY_CAFE, slugOf } from './new-cafe';
+import { OperatorScreen } from './OperatorScreen';
 import { useCreateCafe } from './queries';
 
 const FIELD_NAMES: Readonly<Record<string, string>> = {
@@ -101,44 +97,13 @@ function NewCafeForm() {
 
 /** Where the founder starts a cafe, usually on a phone inside it. */
 export function NewCafeScreen() {
-  const isOperator = useIsOperator();
-
-  if (isOperator.data === undefined) {
-    return isOperator.isError ? (
-      <ErrorState title={copy.checkFailedTitle} message={loadErrorMessage(isOperator.error)}>
-        <button
-          type="button"
-          disabled={isOperator.isFetching}
-          onClick={() => {
-            void isOperator.refetch();
-          }}
-          className="btn btn-primary"
-        >
-          {cafesCopy.tryAgain}
-        </button>
-      </ErrorState>
-    ) : (
-      <div className="page">
-        <Skeleton label={copy.loading} rows={4} />
-      </div>
-    );
-  }
-  if (!isOperator.data) {
-    return (
-      <ErrorState title={copy.notOperatorTitle} message={copy.notOperator}>
-        <Link href="/cafes" className="btn btn-primary">
-          {cafesCopy.backToCafes}
-        </Link>
-      </ErrorState>
-    );
-  }
   return (
-    <div className="page">
+    <OperatorScreen refusal={{ title: copy.notOperatorTitle, message: copy.notOperator }}>
       <h1 className="page-title">{copy.title}</h1>
       <p className="text-muted mt-1 max-w-2xl">{copy.lead}</p>
       <div className="mt-6 max-w-2xl">
         <NewCafeForm />
       </div>
-    </div>
+    </OperatorScreen>
   );
 }

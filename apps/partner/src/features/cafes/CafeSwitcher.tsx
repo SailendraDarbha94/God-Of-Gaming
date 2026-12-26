@@ -31,7 +31,7 @@ export function CafeSwitcher() {
               {cafes.map(({ id, name, areaName }) => (
                 <li key={id}>
                   <Link
-                    href={`/cafes/${id}`}
+                    href={`/cafes/${id}/board`}
                     onClick={close}
                     aria-current={id === cafe.id ? 'page' : undefined}
                     className="menu-item aria-[current=page]:text-accent"

@@ -17,10 +17,12 @@ import {
   type Station,
   type Uuid,
 } from '@gog/domain';
+import type { AuthSession } from '../auth/gateway';
 import type { Clock } from '../clock';
 import { instantFromEpochMs } from '../columns';
 import type { SessionReader } from '../fixtures/session-store';
 import { settle } from '../fixtures/settle';
+import { NEW_COUNTER_COLUMNS } from '../fixtures/stored-booking';
 import {
   byLabel,
   releaseSeats,
@@ -115,7 +117,7 @@ export class FixtureBookingRepository implements BookingRepository {
 
   /** `create_booking` steps 1–8 (spec 03). */
   private hold(request: BookingRequest): Booking {
-    const userId = this.requireUser();
+    const { userId, phone } = this.requireCaller();
     const now = this.now();
     const validated = validateBookingRequest(request, now);
     if (!validated.ok) {
@@ -203,13 +205,18 @@ export class FixtureBookingRepository implements BookingRepository {
       })),
       createdAt: now,
     });
-    this.world.bookings.set(booking.id, { userId, booking });
+    this.world.bookings.set(booking.id, {
+      userId,
+      phone,
+      booking,
+      counter: { ...NEW_COUNTER_COLUMNS, noShowGraceMinutes: cafe.noShowGraceMinutes },
+    });
     return Booking.parse(booking);
   }
 
   /** `confirm_booking`: owner only (`GG007`), live hold only (`GG008`). */
   private confirmHold(bookingId: Uuid): Booking {
-    const userId = this.requireUser();
+    const { userId } = this.requireCaller();
     this.sweep();
     const stored = this.world.bookings.get(bookingId);
     if (stored?.userId !== userId) {
@@ -227,9 +234,9 @@ export class FixtureBookingRepository implements BookingRepository {
     return Booking.parse(stored.booking);
   }
 
-  /** `cancel_booking`: owner only (`GG007`), held or confirmed and not yet started (`GG008`). */
+  /** `cancel_booking`: owner only (`GG007`), held or confirmed, not checked in or started (`GG008`). */
   private cancelBooking(bookingId: Uuid): Booking {
-    const userId = this.requireUser();
+    const { userId } = this.requireCaller();
     this.sweep();
     const stored = this.world.bookings.get(bookingId);
     if (stored?.userId !== userId) {
@@ -239,7 +246,10 @@ export class FixtureBookingRepository implements BookingRepository {
     if (booking.status !== 'held' && booking.status !== 'confirmed') {
       throw new BookingError('invalid_state', 'booking cannot be cancelled from its current state');
     }
-    if (Date.parse(this.now()) >= Date.parse(booking.startsAt)) {
+    if (
+      stored.counter.checkedInAt !== null ||
+      Date.parse(this.now()) >= Date.parse(booking.startsAt)
+    ) {
       throw new BookingError('invalid_state', 'booking has started, ask at the counter');
     }
     stored.booking = {
@@ -247,6 +257,7 @@ export class FixtureBookingRepository implements BookingRepository {
       status: 'cancelled',
       seats: releaseSeats(booking.seats, this.now()),
     };
+    stored.counter = { ...stored.counter, closedAt: this.now() };
     return Booking.parse(stored.booking);
   }
 
@@ -254,12 +265,12 @@ export class FixtureBookingRepository implements BookingRepository {
     this.world.expireHolds(this.now());
   }
 
-  private requireUser(): Uuid {
+  private requireCaller(): AuthSession {
     const session = this.session.get();
     if (session === null) {
       throw new BookingError('auth_required', 'authentication required');
     }
-    return session.userId;
+    return session;
   }
 
   /** Before `now()` plus the cafe's notice, so every past start too. */

@@ -1240,6 +1240,10 @@ export type Database = {
         Args: { p_cafe_id: string; p_terms_version: string };
         Returns: undefined;
       };
+      acknowledge_bookings: {
+        Args: { p_booking_ids: string[]; p_cafe_id: string };
+        Returns: number;
+      };
       add_stations: {
         Args: { p_labels: string[]; p_tier_id: string };
         Returns: string[];
@@ -1388,6 +1392,7 @@ export type Database = {
       };
       is_otp_session: { Args: never; Returns: boolean };
       is_platform_operator: { Args: never; Returns: boolean };
+      operator_booker_phone: { Args: { p_booking_id: string }; Returns: string };
       operator_create_cafe: {
         Args: {
           p_address_line: string;
@@ -1403,6 +1408,40 @@ export type Database = {
         Args: { p_cafe_id: string; p_slug: string };
         Returns: undefined;
       };
+      operator_unacknowledged_bookings: {
+        Args: { p_older_than_minutes?: number };
+        Returns: {
+          acknowledged_at: string | null;
+          block_kind: Database['public']['Enums']['booking_block_kind'] | null;
+          cafe_id: string | null;
+          cafe_name: string | null;
+          cancel_reason: string | null;
+          checked_in_at: string | null;
+          closed_at: string | null;
+          created_at: string | null;
+          ends_at: string | null;
+          hold_expires_at: string | null;
+          hourly_rate_paise: number | null;
+          id: string | null;
+          no_show_grace_minutes: number | null;
+          note: string | null;
+          seat_count: number | null;
+          seats: Json | null;
+          source: Database['public']['Enums']['booking_source'] | null;
+          starts_at: string | null;
+          status: Database['public']['Enums']['booking_status'] | null;
+          tier_id: string | null;
+          tier_kind: Database['public']['Enums']['station_kind'] | null;
+          tier_name: string | null;
+          total_paise: number | null;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'partner_booking_details';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       partner_audit: {
         Args: {
           p_action: string;
@@ -1412,6 +1451,40 @@ export type Database = {
           p_subject_id: string;
         };
         Returns: undefined;
+      };
+      partner_bookings: {
+        Args: { p_cafe_id: string; p_from: string; p_to: string };
+        Returns: {
+          acknowledged_at: string | null;
+          block_kind: Database['public']['Enums']['booking_block_kind'] | null;
+          cafe_id: string | null;
+          cafe_name: string | null;
+          cancel_reason: string | null;
+          checked_in_at: string | null;
+          closed_at: string | null;
+          created_at: string | null;
+          ends_at: string | null;
+          hold_expires_at: string | null;
+          hourly_rate_paise: number | null;
+          id: string | null;
+          no_show_grace_minutes: number | null;
+          note: string | null;
+          seat_count: number | null;
+          seats: Json | null;
+          source: Database['public']['Enums']['booking_source'] | null;
+          starts_at: string | null;
+          status: Database['public']['Enums']['booking_status'] | null;
+          tier_id: string | null;
+          tier_kind: Database['public']['Enums']['station_kind'] | null;
+          tier_name: string | null;
+          total_paise: number | null;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'partner_booking_details';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
       };
       partner_cafe: { Args: { p_cafe_id: string }; Returns: Json };
       partner_cafe_invites: {

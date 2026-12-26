@@ -1,4 +1,4 @@
-import type { Booking, IsoInstant } from '@gog/domain';
+import { bookingCode, effectiveStatus, type Booking, type IsoInstant } from '@gog/domain';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '../../components/Button';
@@ -6,8 +6,8 @@ import { Card } from '../../components/Card';
 import { Text } from '../../components/Text';
 import { formatSeats, formatSession } from '../../lib/format';
 import { spacing } from '../../lib/theme';
-import { BOOKING_CANCEL_LABELS } from './copy';
-import { effectiveStatus, isCancellable } from './history';
+import { BOOKING_CANCEL_LABELS, BOOKING_CODE_LABEL } from './copy';
+import { isCancellable } from './history';
 import { StatusBadge } from './StatusBadge';
 
 export interface BookingCardProps {
@@ -47,7 +47,7 @@ export function BookingCard({
         <Text tone="muted">{booking.tier.name}</Text>
         <Text>{formatSession(booking.startsAt, booking.endsAt)}</Text>
         <Text variant="caption" tone="muted">
-          {formatSeats(booking.seatCount)}
+          {formatSeats(booking.seatCount)} · {BOOKING_CODE_LABEL} {bookingCode(booking.id)}
         </Text>
         {cancellable && (status === 'held' || status === 'confirmed') ? (
           <Button

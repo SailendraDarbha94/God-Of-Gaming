@@ -1,0 +1,140 @@
+import type { PartnerTier } from '@gog/domain';
+import { describe, expect, it } from 'vitest';
+
+import { boardDays, floorOf, isWithinWeek } from './floor';
+import { at, booking, HOURS, idOf, NOW } from './test-booking';
+
+const TIER: PartnerTier = {
+  id: idOf(313),
+  kind: 'ps5',
+  name: 'PS5 Lounge',
+  description: null,
+  hourlyRatePaise: 12_000,
+  specs: {},
+  sortOrder: 0,
+  stations: [401, 402, 403].map((no, index) => ({
+    id: idOf(no),
+    tierId: idOf(313),
+    label: `PS5-0${index + 1}`,
+    isActive: no !== 403,
+    isAppBookable: no === 401,
+  })),
+};
+const CAFE = { tiers: [TIER], hours: HOURS };
+
+/** The first station, which every booking below is on unless it says otherwise. */
+function firstStation(bookings: Parameters<typeof floorOf>[1], now = NOW) {
+  const [tier] = floorOf(CAFE, bookings, now);
+  const [station] = tier?.stations ?? [];
+  if (station === undefined) {
+    throw new Error('The test cafe has a station');
+  }
+  return station;
+}
+
+describe('floorOf', () => {
+  it('lists every station of every tier, with the ones out of service', () => {
+    const [tier] = floorOf(CAFE, [], NOW);
+    expect(tier?.tier).toBe(TIER);
+    expect(tier?.stations.map(({ station, state }) => [station.label, state.kind])).toEqual([
+      ['PS5-01', 'free'],
+      ['PS5-02', 'free'],
+      ['PS5-03', 'out_of_service'],
+    ]);
+  });
+
+  it('is in use from the start of a booking until its end, and free again then', () => {
+    const playing = booking(1);
+    expect(firstStation([playing], at(18, 59)).state.kind).toBe('free');
+    expect(firstStation([playing], at(19)).state).toEqual({
+      kind: 'in_use',
+      by: { stationId: idOf(401), booking: playing, startsAt: at(19), endsAt: at(21) },
+    });
+    expect(firstStation([playing], at(21)).state.kind).toBe('free');
+  });
+
+  it("goes by the station's own times, which can differ from the booking's", () => {
+    const [seat] = booking(1).seats;
+    if (seat === undefined) {
+      throw new Error('The test booking has a seat');
+    }
+    const longer = booking(1, { seats: [{ ...seat, endsAt: at(22) }] });
+    expect(firstStation([longer], at(21, 30)).state).toMatchObject({ by: { endsAt: at(22) } });
+    const released = booking(1, { seats: [{ ...seat, releasedAt: at(19, 5) }] });
+    expect(firstStation([released]).state.kind).toBe('free');
+  });
+
+  it('is free under a booking that was cancelled, finished or never confirmed', () => {
+    const gone = [
+      booking(1, { status: 'cancelled' }),
+      booking(2, { status: 'completed' }),
+      booking(3, { status: 'no_show' }),
+      booking(4, { status: 'expired' }),
+      booking(5, { status: 'held', holdExpiresAt: at(19, 9) }),
+    ];
+    expect(firstStation(gone).state.kind).toBe('free');
+  });
+
+  it('says what comes next today, soonest first, a hold that still runs included', () => {
+    const later = booking(1, { startsAt: at(22) });
+    const held = booking(2, { startsAt: at(20), status: 'held', holdExpiresAt: at(19, 15) });
+    expect(firstStation([later, held]).next?.booking).toBe(held);
+    expect(firstStation([later, held], at(19, 15)).next?.booking).toBe(later);
+  });
+
+  it('counts the small hours as today while the cafe is still open, and tomorrow as not', () => {
+    const pastMidnight = booking(1, { startsAt: at(25), endsAt: at(26) });
+    const tomorrow = booking(2, { startsAt: at(24 + 10) });
+    expect(firstStation([tomorrow, pastMidnight]).next?.booking).toBe(pastMidnight);
+    expect(firstStation([tomorrow]).next).toBeNull();
+  });
+});
+
+describe('boardDays', () => {
+  const RANGE = { to: at(8 * 24 + 10) };
+
+  it('groups by opening day in start order, today first', () => {
+    const tomorrow = booking(1, { startsAt: at(24 + 18) });
+    const pastMidnight = booking(2, { startsAt: at(25) });
+    const evening = booking(3, { startsAt: at(20) });
+    expect(boardDays(HOURS, [tomorrow, pastMidnight, evening], RANGE, NOW)).toEqual([
+      { day: '2026-12-26', bookings: [evening, pastMidnight] },
+      { day: '2026-12-27', bookings: [tomorrow] },
+    ]);
+  });
+
+  it('has today even when nothing is booked', () => {
+    expect(boardDays(HOURS, [], RANGE, NOW)).toEqual([{ day: '2026-12-26', bookings: [] }]);
+  });
+
+  it('keeps what was cancelled and leaves out holds that ran out', () => {
+    const cancelled = booking(1, { status: 'cancelled' });
+    const lapsed = booking(2, { status: 'held', holdExpiresAt: at(19) });
+    const expired = booking(3, { status: 'expired' });
+    const [today] = boardDays(HOURS, [cancelled, lapsed, expired], RANGE, NOW);
+    expect(today?.bookings).toEqual([cancelled]);
+  });
+
+  it('leaves what lies beyond the range to the banner', () => {
+    const inRange = booking(1, { startsAt: at(7 * 24 + 20) });
+    const beyond = booking(2, { startsAt: at(12 * 24 + 20) });
+    expect(boardDays(HOURS, [inRange, beyond], RANGE, NOW).map(({ day }) => day)).toEqual([
+      '2026-12-26',
+      '2027-01-02',
+    ]);
+  });
+
+  it('counts a block that began before today as part of today', () => {
+    const repair = booking(1, { startsAt: at(-30), endsAt: at(30) });
+    expect(boardDays(HOURS, [repair], RANGE, NOW)).toEqual([
+      { day: '2026-12-26', bookings: [repair] },
+    ]);
+  });
+});
+
+describe('isWithinWeek', () => {
+  it('ends before the same weekday comes round again', () => {
+    expect(isWithinWeek(at(6 * 24 + 23, 30), NOW)).toBe(true);
+    expect(isWithinWeek(at(7 * 24), NOW)).toBe(false);
+  });
+});

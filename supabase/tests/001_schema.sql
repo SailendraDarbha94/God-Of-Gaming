@@ -1,6 +1,6 @@
 -- 001: the schema exists as docs/spec/03-database.md describes it.
 begin;
-select plan(155);
+select plan(163);
 
 -- Enums
 select has_enum('public', 'station_kind', 'enum station_kind exists');
@@ -92,7 +92,7 @@ select has_trigger('auth', 'users', 'on_auth_user_created', 'on_auth_user_create
 -- and a password set before the phone was confirmed is cleared by another (ADR 0018)
 select has_trigger('auth', 'users', 'on_auth_phone_confirmed', 'on_auth_phone_confirmed trigger exists');
 
--- Function privileges, the whole matrix (77): Supabase grants every new public function to anon
+-- Function privileges, the whole matrix (85): Supabase grants every new public function to anon
 -- and authenticated by default, so a migration that forgets the revoke would otherwise pass CI.
 select ok(
   has_function_privilege(r, f, 'execute') = expected,
@@ -175,7 +175,15 @@ from (values
   ('anon',          'public.accept_partner_terms(uuid, text)', false),
   ('authenticated', 'public.accept_partner_terms(uuid, text)', true),
   ('anon',          'public.set_cafe_status(uuid, public.cafe_status)', false),
-  ('authenticated', 'public.set_cafe_status(uuid, public.cafe_status)', true)
+  ('authenticated', 'public.set_cafe_status(uuid, public.cafe_status)', true),
+  ('anon',          'public.partner_bookings(uuid, timestamptz, timestamptz)', false),
+  ('authenticated', 'public.partner_bookings(uuid, timestamptz, timestamptz)', true),
+  ('anon',          'public.acknowledge_bookings(uuid, uuid[])', false),
+  ('authenticated', 'public.acknowledge_bookings(uuid, uuid[])', true),
+  ('anon',          'public.operator_unacknowledged_bookings(integer)', false),
+  ('authenticated', 'public.operator_unacknowledged_bookings(integer)', true),
+  ('anon',          'public.operator_booker_phone(uuid)', false),
+  ('authenticated', 'public.operator_booker_phone(uuid)', true)
 ) as t(r, f, expected);
 
 -- Table privileges (4): clients write booking rows only through the functions, and RLS never
@@ -249,6 +257,7 @@ select is(
   array[
     'accept_cafe_invites()',
     'accept_partner_terms(uuid,text)',
+    'acknowledge_bookings(uuid,uuid[])',
     'add_stations(uuid,text[])',
     'cancel_booking(uuid)',
     'confirm_booking(uuid)',
@@ -258,8 +267,11 @@ select is(
     'get_availability(uuid,date,integer,integer)',
     'invite_cafe_member(uuid,text,cafe_member_role)',
     'is_platform_operator()',
+    'operator_booker_phone(uuid)',
     'operator_create_cafe(text,text,uuid,text,double precision,double precision)',
     'operator_set_cafe_slug(uuid,text)',
+    'operator_unacknowledged_bookings(integer)',
+    'partner_bookings(uuid,timestamp with time zone,timestamp with time zone)',
     'partner_cafe(uuid)',
     'partner_cafe_invites(uuid)',
     'partner_cafe_members(uuid)',

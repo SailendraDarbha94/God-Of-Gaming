@@ -4,6 +4,7 @@ import {
   toAcceptedInvite,
   toCafeInvite,
   toCafeMember,
+  toPartnerBooking,
   toPartnerCafe,
   toPartnerCafeSummary,
 } from './mappers';
@@ -115,6 +116,109 @@ describe('toPartnerCafeSummary', () => {
 
   it('refuses a role it does not know', () => {
     expect(() => toPartnerCafeSummary({ ...SUMMARY_ROW, role: 'manager' })).toThrow(DataError);
+  });
+});
+
+describe('toPartnerBooking', () => {
+  /** A row of `partner_bookings()` as PostgREST answered it for a booking made through the app. */
+  const ROW = {
+    id: '56eb072a-25fd-46bd-89e2-05f52d586352',
+    cafe_id: `${UUID}000000000301`,
+    cafe_name: 'Pixel Den',
+    tier_id: `${UUID}000000000313`,
+    tier_name: 'PS5 Lounge',
+    tier_kind: 'ps5',
+    source: 'app',
+    block_kind: null,
+    note: null,
+    status: 'confirmed',
+    starts_at: '2027-01-03T09:30:00+00:00',
+    ends_at: '2027-01-03T10:30:00+00:00',
+    seat_count: 1,
+    hourly_rate_paise: 15000,
+    total_paise: 15000,
+    hold_expires_at: null,
+    created_at: '2026-12-26T10:23:44.088895+00:00',
+    acknowledged_at: null,
+    checked_in_at: null,
+    closed_at: null,
+    cancel_reason: null,
+    no_show_grace_minutes: 15,
+    seats: [
+      {
+        ends_at: '2027-01-03T10:30:00+00:00',
+        starts_at: '2027-01-03T09:30:00+00:00',
+        station_id: `${UUID}000000031301`,
+        released_at: null,
+        station_label: 'PS5-01',
+      },
+    ],
+  };
+
+  it('maps an app booking, with the code the player shows', () => {
+    expect(toPartnerBooking(ROW)).toEqual({
+      id: ROW.id,
+      code: '586352',
+      cafe: { id: ROW.cafe_id, name: 'Pixel Den' },
+      tier: { id: ROW.tier_id, name: 'PS5 Lounge', kind: 'ps5' },
+      source: 'app',
+      blockKind: null,
+      note: null,
+      status: 'confirmed',
+      startsAt: '2027-01-03T09:30:00Z',
+      endsAt: '2027-01-03T10:30:00Z',
+      seatCount: 1,
+      hourlyRatePaise: 15000,
+      totalPaise: 15000,
+      holdExpiresAt: null,
+      createdAt: '2026-12-26T10:23:44.088Z',
+      acknowledgedAt: null,
+      checkedInAt: null,
+      closedAt: null,
+      cancelReason: null,
+      noShowGraceMinutes: 15,
+      seats: [
+        {
+          stationId: `${UUID}000000031301`,
+          stationLabel: 'PS5-01',
+          startsAt: '2027-01-03T09:30:00Z',
+          endsAt: '2027-01-03T10:30:00Z',
+          releasedAt: null,
+        },
+      ],
+    });
+  });
+
+  it('maps a counter block and what the desk has written on a row', () => {
+    const at = '2027-01-03T09:45:00+00:00';
+    expect(
+      toPartnerBooking({
+        ...ROW,
+        source: 'counter',
+        block_kind: 'walk_in',
+        note: 'Window seats',
+        status: 'cancelled',
+        acknowledged_at: at,
+        checked_in_at: at,
+        closed_at: at,
+        cancel_reason: 'Power cut',
+        no_show_grace_minutes: null,
+      }),
+    ).toMatchObject({
+      source: 'counter',
+      blockKind: 'walk_in',
+      note: 'Window seats',
+      status: 'cancelled',
+      acknowledgedAt: '2027-01-03T09:45:00Z',
+      checkedInAt: '2027-01-03T09:45:00Z',
+      closedAt: '2027-01-03T09:45:00Z',
+      cancelReason: 'Power cut',
+      noShowGraceMinutes: null,
+    });
+  });
+
+  it('refuses a kind of block it does not know', () => {
+    expect(() => toPartnerBooking({ ...ROW, block_kind: 'party' })).toThrow(DataError);
   });
 });
 

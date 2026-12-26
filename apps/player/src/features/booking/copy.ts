@@ -50,6 +50,9 @@ export const BOOKING_STATUS_LABELS: Readonly<Record<BookingStatus, string>> = {
   no_show: 'No-show',
 };
 
+/** Before the code a player shows at the desk, which the cafe's board searches by (ADR 0017). */
+export const BOOKING_CODE_LABEL = 'Code';
+
 /** What the cancel action is called, on the list card and on the detail screen alike. */
 export const BOOKING_CANCEL_LABELS: Readonly<Record<'held' | 'confirmed', string>> = {
   held: 'Release seats',

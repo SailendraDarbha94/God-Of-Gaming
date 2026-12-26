@@ -10,11 +10,34 @@ This is the partner app's living specification. Milestone M0 of iteration 2 crea
 
 **M1, 25 December 2026: sign in and see my cafes.** Built: sign-in by phone and code, with "Resend code" after 60 seconds; `src/lib/repositories.ts`, and the query, session and cafe providers; `/`, `/cafes` and `/cafes/[cafeId]`; the header with the cafe switcher, "Check for invitations" and the account menu.
 
-**M2, 25 December 2026: list, staff and publish a cafe.** Built: `/ops/new-cafe`, with "New draft cafe" on `/cafes` for operators; `/cafes/[cafeId]/listing` (details, hours, games) and `/cafes/[cafeId]/stations` (tiers and stations), which staff can read; `/cafes/[cafeId]/team`, and leaving a cafe from the account menu; `/cafes/[cafeId]/preview`, with the publish checklist, the owner's acceptance, Publish, Hide and List again; `/terms` and `/privacy`, both drafts; the navigation bar to these pages; the end-to-end tests, in CI too. Everything else on this page is still to build.
+**M2, 25 December 2026: list, staff and publish a cafe.** Built: `/ops/new-cafe`, with "New draft cafe" on `/cafes` for operators; `/cafes/[cafeId]/listing` (details, hours, games) and `/cafes/[cafeId]/stations` (tiers and stations), which staff can read; `/cafes/[cafeId]/team`, and leaving a cafe from the account menu; `/cafes/[cafeId]/preview`, with the publish checklist, the owner's acceptance, Publish, Hide and List again; `/terms` and `/privacy`, both drafts; the navigation bar to these pages; the end-to-end tests, in CI too.
+
+**M3, 26 December 2026: the counter board.** Built: `/cafes/[cafeId]/board`, first in the navigation bar and where `/`, `/cafes` and the cafe switcher now lead: the floor and list views, new bookings with "Seen" and "Mark all seen", the alert sound, what a player cancelled, search by code, and "Keep screen on"; `/ops`, the founder's "Needs attention", linked from `/cafes`; the smoke test. The walk-in, blocks and the out-of-service switch come with M4, and everything else on this page that is marked M4 or later is still to build.
+
+Decided while building M3, where this page was silent:
+
+- The plan's acceptance check for M3 asks for "a walk-in in two taps", but its database functions and `BlockSheet` belong to M4 (`iteration-2/01-scope.md`), so the walk-in and its step of the smoke test are left to M4.
+- A station has nothing to press until M4, so its rows are plain text; arrow keys between stations come with the first action on them.
+- `/cafes/[cafeId]`, the overview, keeps its address, but nothing links to it any more. M4's settings can take over what only it shows, the closures.
+- From 1024 px the floor and the list stand side by side and the switch between them goes away.
+- The list leaves out holds that ran out, which were never bookings; the search finds them, and says "Never confirmed", for a player who shows such a code. The search never matches a counter block, because nobody was shown its code.
+- "Today" is the cafe's opening day, so 1:00 am on Sunday belongs to Saturday at a cafe open until 2:00 am. A block that began before today and still runs is listed under today.
+- A weekday stands alone up to six days ahead ("Sat 7:00 pm"); from the seventh, when it comes round again, the date is there too.
+- The cancelled-by-the-player banner stays until someone presses "OK". It sounds once and does not repeat.
+- The operator sees a cafe's board with no "Seen" on it, because `acknowledge_bookings` refuses an operator: only the cafe can say that it has seen a booking (ADR 0016).
+- When a booking is marked as seen, or a cancellation is put away, the keyboard's focus goes to the page's heading, since the button that had it is gone.
+- When the database refuses a poll, the board reads the cafe again, so someone who was removed from it is told that it isn't available to them. A poll that fails for want of a connection leaves the board as it was, with "No connection, so new bookings can't show here. We keep trying."
+- Screens compare bookings with the server's time (`src/lib/clock.ts`), not the computer's.
+
+Found while building M3:
+
+- Signing in counts as touching the page, so sound is on straight after it. After a reload, or in a new tab, it is off until someone taps, as this page says: the banner and "Sound off" in the tab's title were there each time, also where sound had been turned on before, and there a tap anywhere turned it on again (Chrome 159 on Linux, against a local stack).
+  - A hidden tab's polls ran 31 seconds apart instead of 30, all 16 of them in the eight and a half minutes it was hidden (Chrome 159 on Linux, with a window and another tab in front, 26 December 2026). Chrome checks chained timers of a hidden, silent page only once a minute after five minutes ([Chrome 88 timer throttling](https://developer.chrome.com/blog/timer-throttling-in-chrome-88), read 26 Dec 2026). It did not happen here, because TanStack Query sets its timer afresh after each answer, so the chain never grows. A hidden tab can still be discarded, and other browsers and Windows were not measured, so the board keeps asking for the tab to stay visible.
+- `ServerClock` works in the browser because PostgREST lets a page read its `Date` header (`Access-Control-Expose-Headers`); the sign-in service does not. Checked on the pinned CLI's stack, not on a hosted project.
 
 Decided while building M2, where this page was silent:
 
-- The overview stays at `/cafes/[cafeId]`, first in the navigation bar, until the board takes its place (M3).
+- The overview stays at `/cafes/[cafeId]`, first in the navigation bar, until the board takes its place (M3, which it now has).
 - A form says nothing until the first attempt to save. That attempt lists what is wrong at the top, with the focus there, and next to each field; from then on each message goes as its field is put right.
 - What someone is typing stays when the cafe is read again in the background, and the row with Save says "Not saved yet." until it is. A save is over only once the cafe has been read again, so a form never falls back to what was there before.
 - "Sold in the app" saves as it is ticked; a label and a tier open a small form in place, and the focus follows it in and back out.
@@ -32,7 +55,7 @@ Decided while building M2, where this page was silent:
 
 Decided while building M1, where this page was silent:
 
-- `/cafes/[cafeId]` is a read-only overview: status, app bookings, details, hours, stations and closures. It is where `/` sends someone with one cafe until the board exists (M3). The navigation bar comes with the pages it leads to (M2 and M3), and so do "New draft cafe" and "Needs attention" for operators.
+- `/cafes/[cafeId]` is a read-only overview: status, app bookings, details, hours, stations and closures. It was where `/` sent someone with one cafe until the board existed (M3). The navigation bar comes with the pages it leads to (M2 and M3), and so do "New draft cafe" and "Needs attention" for operators.
 - One component, `components/SessionGate`, sends people to the right side of sign-in, so no screen checks for a session. It keys the screens by the person, so nothing of the last person's screen survives when someone else signs in, in this tab or another.
 - The shell reads "My cafes" whenever it has a session, and that read is what accepts invitations. A cafe's own page waits for it, so a link to a cafe the person was only just invited to opens.
 - Requests are sent even when the browser says it is offline (`networkMode: 'always'`). TanStack Query would otherwise hold them back: a screen would load for ever, and a change made at the counter would go through by itself later, after the app should have said "Nothing was saved".
@@ -49,7 +72,6 @@ Found while building M0:
 - `next start` over a fixtures build serves `/sign-in`, `/` and `/robots.txt` with status 200, every security header below and `X-Robots-Tag: noindex, nofollow`; the sign-in page has no horizontal scroll at 360 px or at 1366 by 768, and the browser reports no CSP violation in development (Next's HMR socket passes `connect-src 'self'`).
 - Added to this specification in M0: on fixtures the shell shows a one-line note, "Sample data: nothing here is real, and each browser tab has its own copy", because each tab holds its own fixture world; `components/ShellLoading` is what the server renders in place of the shell.
 - Three review rounds of the M0 tree (17 November 2026) led to these changes here. The gate refuses an unknown data source, URLs that `env.ts` would refuse, and a secret anywhere in the key's value; the shared rule in `@gog/data` changed with it, and a scratch comparison over 62 keys and 33 URLs found no case where the gate and `env.ts` disagree. `scripts/check-build-gate.sh` proves the gate case by case; with the `anon` test inverted, it failed. Form fields got a border with enough contrast. The lint boundary also refuses `import()`, including a non-literal specifier, in JavaScript files as well (`docs/spec/04-packages.md`).
-- Still missing from the scaffold: the smoke test, whose flow needs the board (M3).
 
 ## Rules every screen follows
 
@@ -88,15 +110,15 @@ Inside a cafe, a navigation bar (tabs from 768 px, a bottom bar on phones) offer
 
 The screen staff keep open all shift. It reads once per poll: `counter.listBookings(cafeId, boardRange(hours, now))`, every 30 seconds (`refetchInterval: 30_000`, `refetchIntervalInBackground: true`), when the window regains focus, and after every write.
 
-- **Floor view** (the default). For each tier, one row per station: its label; a badge when it is pledged to the app; its state now (Free, In use until 8:30 pm with the block kind or booking code, Out of service); and its next booking today. Each row has "Walk-in": a sheet with 30 min, 1 h, 2 h and 3 h buttons that creates a `walk_in` block on that station starting now. That is two taps. "Block" opens the full form (kind, start, duration, stations or a seat count, note), and "Out of service" toggles the station (M4). The note field is labelled "For staff: no names or numbers", because a phone block's note is where staff would otherwise write who called; the database refuses phone numbers and clears block notes after 30 days (ADR 0017).
+- **Floor view** (the default). For each tier, one row per station: its label; a badge when it is pledged to the app; its state now (Free, In use until 8:30 pm with the block kind or booking code, Out of service); and its next booking today. From M4 each row has "Walk-in": a sheet with 30 min, 1 h, 2 h and 3 h buttons that creates a `walk_in` block on that station starting now. That is two taps. "Block" opens the full form (kind, start, duration, stations or a seat count, note), and "Out of service" toggles the station (M4). The note field is labelled "For staff: no names or numbers", because a phone block's note is where staff would otherwise write who called; the database refuses phone numbers and clears block notes after 30 days (ADR 0017).
 - **List view.** Today's bookings and blocks in start order, then the next seven days by day. A booking card shows the booking code in large type, the tier, the stations, start and end, the seat count, the status, and for app bookings the listed total ("₹240 at the listed rate", since the cafe collects the money); its buttons come from `counterActions` (M3 acknowledge; M4 extend, end, cancel; M5 check in, no-show, complete, move, add time).
-- **New bookings.** A confirmed app booking that is not acknowledged shows in a banner at the top ("New app booking: PS5 Lounge, Sat 7:00 pm, 2 seats, code 9000A1"), with "Seen" on each and "Mark all seen". That includes bookings beyond the board's eight days, which `listBookings` returns whatever their start: the banner shows their date ("Sat 28 Nov, 7:00 pm"), and they are marked seen there, while the floor and list views keep to the range. The tab title becomes `(2) New bookings · Pixel Den`. An `aria-live="assertive"` region announces each new one.
+- **New bookings.** A confirmed app booking that is not acknowledged shows in a banner at the top ("New app booking: PS5 Lounge, Sat 7:00 pm, 2 seats, code 9000A1"), with "Seen" on each and "Mark all seen". That includes bookings beyond the board's eight days, which `listBookings` returns whatever their start: the banner shows their date ("Sat, 28 Nov, 7:00 pm"), and they are marked seen there, while the floor and list views keep to the range. The tab title becomes `(2) New bookings · Pixel Den`. An `aria-live="assertive"` region announces each new one.
 - **Sound.** Browsers do not play audio before a user gesture: an `AudioContext` created before one starts suspended and needs `resume()` after one ([Chrome autoplay policy](https://developer.chrome.com/blog/autoplay), read 16 Nov 2026). So on every load, and whenever the `AudioContext` is not running, a persistent banner reads "Sound is off: tap to turn on" and the tab title starts with "Sound off". A remembered choice ("Sound on" pressed on this device before) never hides it; it only means the first tap anywhere turns sound on. After a reload (a PC restart, a browser update, a discarded tab) the board is silent until someone taps, and the banner says so. The alert is two short tones made with the Web Audio API (no audio file), played when a new unacknowledged booking appears and repeated every 60 seconds until none is left. "Test sound" plays it once. The banner and the title always show as well, so sound is never the only signal.
 - **Changes from the player.** When a poll shows that a booking the board already had was cancelled by the player, a banner says so once, with the sound. The board works this out by comparing polls; nothing is stored.
 - **Search by code.** A field filters what the board has loaded by booking code, case-insensitive, from four characters, and shows every match.
 - **Needs attention** (M5). App bookings past their start plus the cafe's grace period that are not checked in, and those that ended without a check-in ("Did they come?"), with Check in and No-show buttons.
 - **Moving and conflicts.** When taking a station out of service, a closure or new hours return `conflict`, the screen shows the bookings in the way, read from the board data, with Move (M5) and Cancel next to each.
-- **Keeping it awake.** "Keep screen on" uses the Screen Wake Lock API where the browser has it. Browsers slow timers in hidden tabs, so on a desktop the board says to keep the tab visible; M3 measures how late a hidden tab's polls run in Chrome and records it in `docs/spec/09-partner-app.md`. On phones the board polls and sounds only while it is on screen: a frozen page runs no timers or fetch callbacks ([Page Lifecycle API](https://developer.chrome.com/docs/web-platform/page-lifecycle-api), updated 16 Oct 2026, read 16 Nov 2026), and Chrome's intent to freeze background tabs on desktop says freezing had already shipped on mobile ([blink-dev, 7 Oct 2019](https://groups.google.com/a/chromium.org/g/blink-dev/c/sotCDcI-E7Y), cited by the review of 16 Nov 2026, not reread), so a phone that is locked or showing WhatsApp gets no poll, no banner and no sound. A counter that uses a phone needs a device that keeps the board open, on charge, with "Keep screen on"; the board says so on a phone-sized screen.
+- **Keeping it awake.** "Keep screen on" uses the Screen Wake Lock API where the browser has it. Browsers slow timers in hidden tabs, so on a desktop the board says to keep the tab visible; how late a hidden tab's polls run is under Status, M3. On phones the board polls and sounds only while it is on screen: a frozen page runs no timers or fetch callbacks ([Page Lifecycle API](https://developer.chrome.com/docs/web-platform/page-lifecycle-api), updated 16 Oct 2026, read 16 Nov 2026), and Chrome's intent to freeze background tabs on desktop says freezing had already shipped on mobile ([blink-dev, 7 Oct 2019](https://groups.google.com/a/chromium.org/g/blink-dev/c/sotCDcI-E7Y), cited by the review of 16 Nov 2026, not reread), so a phone that is locked or showing WhatsApp gets no poll, no banner and no sound. A counter that uses a phone needs a device that keeps the board open, on charge, with "Keep screen on"; the board says so on a phone-sized screen.
 
 ## Listing, stations, settings and team
 
@@ -135,7 +157,7 @@ The website's promise to cafes, "We set your page up and send you the link to ch
   `next typegen` loads the config in the build phase (`node_modules/next/dist/cli/next-typegen.js`), and the partner `typecheck` runs it. It, the smoke test's `next start` and CI's lint, typecheck and test step all run without `VERCEL_ENV` or a key, so the gate does not affect them; a gate that required the URL and key whenever the source is `supabase` (the default) would fail `pnpm check` on every clean clone. `env.ts` still refuses a Supabase source without URL and key in the browser. That makes the partner app's refusal of fixtures and of secret keys a pre-bundle gate, the follow-up ADR 0011 names and the player app still lacks (spec 06).
 
 - On fixtures the shell shows a one-line note above the header, "Sample data: nothing here is real, and each browser tab has its own copy", so nobody mistakes the fixture world for a cafe's real one.
-- `src/lib/repositories.ts`: on its first call, `createServerClock()`; for Supabase, `createBrowserSessionClient({ url, key, storageKey: 'gog-partner-auth', clock })`; then `createAuthGateway` and `createPartnerRepositories`, and `createCatalogRepository` from M2, with the same options. On fixtures, `{ source: 'fixtures', now: clock.now }` and the shared fixture world, one per tab.
+- `src/lib/repositories.ts`: on its first call, the tab's clock (`src/lib/clock.ts`, `createServerClock()`), which the screens read too; for Supabase, `createBrowserSessionClient({ url, key, storageKey: 'gog-partner-auth', clock })`; then `createAuthGateway` and `createPartnerRepositories`, and `createCatalogRepository` from M2, with the same options. On fixtures, `{ source: 'fixtures', now: clock.now }` and the shared fixture world, one per tab.
 - Providers: `QueryProvider` (TanStack Query; no retries for `PartnerError`, whose codes are answers); `SessionProvider`, as the player's, subscribing to `onAuthStateChange` and removing every query when the session ends or the user changes; `CafeProvider` with the current cafe id from the route and its role.
 - Query keys: `['cafes']`, `['cafe', id]`, `['board', id, from]`, `['members', id]`, `['invites', id]`, `['ops', 'unacknowledged']`, `['ops', 'cafe-cancellations']`, `['catalog', 'areas']`, `['catalog', 'games']`. Every write is a mutation that invalidates the keys it touches.
 - Sign-in uses `AuthGateway` with `toIndianMobileE164`. The session lives in `localStorage` under `gog-partner-auth` and supabase-js refreshes it while the tab is open, so a counter PC stays signed in until someone signs out (`config.toml` sets no session time limit).
@@ -150,7 +172,7 @@ The website's promise to cafes, "We set your page up and send you the link to ch
 
 ## Accessibility
 
-The target is WCAG 2.2 AA. Every control has a visible label; a control's edge (a form field, a secondary button) uses `--color-field-border` (`#6e6e88`, at least 3:1 against the page and the surfaces, SC 1.4.11), not `--color-border`, which is 1.4:1 and only separates regions; errors are listed in a summary at the top of a form and next to each field, with focus moved to the summary; colour contrast is AA; focus rings are always visible; dialogs and sheets trap focus and close with Escape; the board is fully usable with a keyboard (arrow keys move between stations, Enter opens the actions); status badges carry text; new bookings are announced through a live region; motion respects `prefers-reduced-motion`; the layout survives 200% zoom.
+The target is WCAG 2.2 AA. Every control has a visible label; a control's edge (a form field, a secondary button) uses `--color-field-border` (`#6e6e88`, at least 3:1 against the page and the surfaces, SC 1.4.11), not `--color-border`, which is 1.4:1 and only separates regions; errors are listed in a summary at the top of a form and next to each field, with focus moved to the summary; colour contrast is AA; focus rings are always visible; dialogs and sheets trap focus and close with Escape; the board is fully usable with a keyboard (from M4, when stations have actions, arrow keys move between them and Enter opens the actions); status badges carry text; new bookings are announced through a live region; motion respects `prefers-reduced-motion`; the layout survives 200% zoom.
 
 ## Layout
 
@@ -165,7 +187,7 @@ apps/partner/
   playwright.config.ts    webServer: `next start -p 3101` over a fixtures build; Chromium only
   .env.example
   scripts/check-build-gate.sh   every rule of the build-time gate, case by case
-  e2e/                    operator.spec.ts, public-pages.spec.ts; smoke.spec.ts (M3)
+  e2e/                    operator.spec.ts, public-pages.spec.ts, smoke.spec.ts
   src/
     app/
       layout.tsx          html, fonts (next/font), metadata (noindex), globals.css with tokens under @theme
@@ -182,8 +204,10 @@ apps/partner/
     features/cafes/       queries.ts, home.ts (+ test), stations.ts (+ test), HomeRedirect, CafesScreen, CafeSwitcher,
                           CafeNav, CafeScreen (what every screen inside a cafe waits for), CheckInvitations,
                           CafeOverviewScreen, PublicPageLink, summaries.tsx, copy.ts (+ test)
-    features/board/       queries.ts, floor.ts, alerts.ts, search.ts, BoardScreen, StationRow, BookingCard,
-                          BlockSheet, copy.ts, *.test.ts
+    features/board/       queries.ts, floor.ts, alerts.ts, search.ts, copy.ts (+ tests, test-booking.ts), sound.ts,
+                          useAlertSound.ts, useTabTitle.ts, useWakeLock.ts, BoardScreen, NewBookings, SeenButton,
+                          SoundOff, WatchTools, CodeSearch, FloorView, StationRow, ListView, BookingCard;
+                          BlockSheet (M4)
     features/listing/     queries.ts, coordinates.ts, details.ts, hours.ts, games.ts (+ tests), ListingScreen,
                           DetailsForm, PositionFields, AreaField, HoursForm, GamesPicker, copy.ts
     features/stations/    queries.ts, labels.ts, tier.ts (+ tests), StationsScreen, TierCard, TierForm, StationRow,
@@ -192,12 +216,13 @@ apps/partner/
     features/team/        queries.ts, members.ts (+ test), TeamScreen, Members, Invites, InviteForm, LeaveCafe, copy.ts
     features/preview/     queries.ts, PreviewScreen, PublicListing, Checklist, TermsAcceptance, PublishControls,
                           copy.ts
-    features/ops/         queries.ts, new-cafe.ts (+ test), NewCafeScreen, copy.ts; AttentionList,
-                          CafeCancellations (M3, M4)
+    features/ops/         queries.ts, new-cafe.ts, copy.ts (+ tests), OperatorScreen (what keeps others out),
+                          NewCafeScreen, AttentionScreen, AttentionList; CafeCancellations (M4)
     providers/            QueryProvider, SessionProvider, CafeProvider
     config/site.ts        name (working title), the legal entity, the founder's support WhatsApp and email
                           (placeholders)
-    lib/                  env.ts (+ test), repositories.ts, errors.ts, save-error.ts (+ test), format.ts, numbers.ts
+    lib/                  env.ts (+ test), clock.ts, useNow.ts, repositories.ts, errors.ts, save-error.ts (+ test),
+                          format.ts, numbers.ts
 ```
 
 `floor.ts` (each station's state from the bookings and `now`), `alerts.ts` (which bookings are new, when to sound, when to repeat), `search.ts`, `coordinates.ts` and `labels.ts` (expanding "PC-01 to PC-12") are pure and tested with Vitest. Screens compose hooks and components and hold no rules of their own.
@@ -208,7 +233,7 @@ They run in Chromium over a fixtures build: `NEXT_PUBLIC_GOG_DATA_SOURCE=fixture
 
 `e2e/operator.spec.ts` (M2) is the milestone's acceptance at 360 px: the operator starts a draft cafe, sets its week, adds a tier and stations and invites the owner; the owner signs in, joins, opens the preview and accepts the terms; the operator publishes, and the cafe reads Listed with app bookings Off. It is one test, because the sample world lives in the page and a reload starts it again. `e2e/public-pages.spec.ts` checks the pages anyone can open.
 
-`e2e/smoke.spec.ts` (M3) signs in as the staff persona (`+91 99999 00003`, code 123456); lands on Pixel Den's board; sees the sample unacknowledged booking in the banner and marks it seen; puts a walk-in on a free PS5 Lounge station for one hour in two taps and sees the station in use; searches the sample booking's code and finds it; signs out. From M5 it also checks the sample booking in, moves it and completes it.
+`e2e/smoke.spec.ts` (M3) signs in as the staff persona (`+91 99999 00003`, code 123456); lands on Pixel Den's board; sees the sample unacknowledged booking in the banner, the tab's title and next on its station, and marks it seen; searches its code and finds it; signs out. The page's clock is set to a Saturday evening, because the sample bookings are placed around it and the board shows the cafe's opening day. From M4 it also puts a walk-in on a free PS5 Lounge station for one hour in two taps and sees the station in use. From M5 it also checks the sample booking in, moves it and completes it.
 
 ## Acceptance
 
