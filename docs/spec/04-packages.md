@@ -131,7 +131,7 @@ src/
     create.ts                  createPartnerRepositories(options), here and not in factory.ts so that banning this one subpath
                                keeps the partner code out of the website and the player app
     supabase-partner.ts        rpc('is_platform_operator'), rpc('accept_cafe_invites'), rpc('partner_cafes'), rpc('partner_cafe')
-    supabase-listing.ts        the Listing and Publishing functions of 03-database.md, one method each
+    supabase-listing.ts        the Listing, Publishing and App-booking settings functions of 03-database.md, one method each
     supabase-membership.ts     the Membership functions
     supabase-counter.ts        the Counter and operator functions
     fixture-source.ts          what the four fixture repositories share: the world, its clock, the caller
@@ -173,7 +173,7 @@ The fixture repositories and the fixture auth gateway share a `FixtureWorld`, as
 
 Storage keys: the player passes `gog-player-auth` and the partner app `gog-partner-auth`. supabase-js would otherwise derive the key from the API host, so moving the API to another domain would sign everyone out.
 
-The Supabase contract suites (`catalog/supabase-catalog.test.ts`, `booking/supabase-booking.test.ts`, `partner/supabase-partner.test.ts`) and `auth/supabase-auth.test.ts` run only when `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` point at a seeded stack and otherwise skip with the reason in the suite name; CI's `database` job runs them against `supabase start`. The numbers they sign in with default to the test numbers of `supabase/config.toml` (`GOG_TEST_SUPABASE_PHONE`, `…_OWNER_PHONE`, `…_STAFF_PHONE`, `…_STRANGER_PHONE`, `…_OPERATOR_PHONE`), with the code in `GOG_TEST_SUPABASE_OTP`; the operator's number must also be in `platform_operators`. The catalog suite runs twice there, signed out and signed in as the owner, who is a member of a draft cafe: both runs expect the same six cafes, which holds the public policies to ADR 0015. The partner suite edits only Level Up Lounge, which the public never sees, and puts back what it changed; the owner's acceptance of the terms is the one thing it cannot take back. Against a stack the test files run one after another (`vitest.config.ts`), because they share one database and sign the same numbers in; `signInToStack` waits six seconds and asks once more when GoTrue refuses a second code within its five-second limit.
+The Supabase contract suites (`catalog/supabase-catalog.test.ts`, `booking/supabase-booking.test.ts`, `partner/supabase-partner.test.ts`) and `auth/supabase-auth.test.ts` run only when `GOG_TEST_SUPABASE_URL` and `GOG_TEST_SUPABASE_ANON_KEY` point at a seeded stack and otherwise skip with the reason in the suite name; CI's `database` job runs them against `supabase start`. The numbers they sign in with default to the test numbers of `supabase/config.toml` (`GOG_TEST_SUPABASE_PHONE`, `…_OWNER_PHONE`, `…_STAFF_PHONE`, `…_STRANGER_PHONE`, `…_OPERATOR_PHONE`), with the code in `GOG_TEST_SUPABASE_OTP`; the operator's number must also be in `platform_operators`. The catalog suite runs twice there, signed out and signed in as the owner, who is a member of a draft cafe: both runs expect the same six cafes, which holds the public policies to ADR 0015. The partner suite edits Level Up Lounge, which the public never sees, and, where a case needs a cafe the app sells, Pixel Den eight days ahead, where no other suite books; it puts back what it changed; the owner's acceptance of the terms is the one thing it cannot take back. Against a stack the test files run one after another (`vitest.config.ts`), because they share one database and sign the same numbers in; `signInToStack` waits six seconds and asks once more when GoTrue refuses a second code within its five-second limit.
 
 `exports` map: `"."`, `"./client"`, `"./catalog"`, `"./booking"`, `"./auth"`, `"./partner"`, `"./fixtures"`, `"./testing"`, `"./factory"`. The root barrel does not re-export `./partner`, because the player app imports the root. The web app is allowed `./client`, `./catalog`, `./factory` (only `createCatalogRepository`; the lint rule names the two other creators), `./fixtures` and `./testing`; never `.`, because the root barrel re-exports `./booking` and `./auth`. Banning the root removes the web app's only route to `DataError` (`errors.ts` is on the root barrel alone); nothing under `apps/web/src` uses it today, and if it ever does, add an `"./errors"` entry to the `exports` map rather than re-allowing `.`.
 
@@ -223,6 +223,13 @@ interface ListingRepository {
   setGames(cafeId: Uuid, gameIds: Uuid[]): Promise<void>;
   acceptTerms(cafeId: Uuid, version: string): Promise<void>; // owner
   setStatus(cafeId: Uuid, status: CafeStatus): Promise<void>; // draft to live: operator
+  setStationActive(stationId: Uuid, isActive: boolean): Promise<void>; // staff too
+  setAppBookings(cafeId: Uuid, isEnabled: boolean): Promise<void>; // staff only off
+  approveAppBookings(cafeId: Uuid, isApproved: boolean): Promise<void>; // operator
+  suspendCafe(cafeId: Uuid, isSuspended: boolean): Promise<void>; // operator
+  setAppBookingRules(cafeId: Uuid, rules: AppBookingRulesInput): Promise<void>;
+  addClosure(input: ClosureInput): Promise<Uuid>;
+  removeClosure(closureId: Uuid): Promise<void>;
 }
 
 interface MembershipRepository {
@@ -241,7 +248,12 @@ interface CounterRepository {
     range: { from: IsoInstant; to: IsoInstant },
   ): Promise<PartnerBooking[]>;
   acknowledge(cafeId: Uuid, bookingIds: Uuid[]): Promise<number>; // owner and staff
+  createBlock(input: CounterBlockInput): Promise<PartnerBooking>;
+  extendBlock(bookingId: Uuid, minutes: Minutes): Promise<PartnerBooking>;
+  complete(bookingId: Uuid): Promise<PartnerBooking>; // before its end, this ends it early
+  cancelAsCafe(bookingId: Uuid, reason: string | null): Promise<PartnerBooking>;
   listUnacknowledged(olderThanMinutes: number): Promise<PartnerBooking[]>; // operator
+  listCafeCancellations(sinceHours: number): Promise<PartnerBooking[]>; // operator
   bookerPhone(bookingId: Uuid): Promise<string>; // operator; digits
 }
 ```

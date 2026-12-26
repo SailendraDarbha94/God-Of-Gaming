@@ -19,11 +19,31 @@ This is the partner app's living specification. Milestone M0 of iteration 2 crea
 - The three prices show only for a kind that players share. Changing the kind to one they do not share saves the tier without them.
 - Leaving out the prices from the end on means that fewer players may share a console. One left out before another is a mistake, and the form says so.
 
+**M4, 26 December 2026: truthful inventory.** Built: on the board, a walk-in in two taps, the other blocks, extending, ending and cancelling them, cancelling an app booking with a reason, and stations out of service (also on `/cafes/[cafeId]/stations`); `/cafes/[cafeId]/settings`, with the app-bookings switch, the approval, the notice, the grace period and the closures; the suspension on the preview; "Cancelled by the cafe" on `/ops`; the walk-in in the smoke test. Check-in, no-show, moving a booking and "Needs attention" on the board are M5.
+
+Decided while building M4, where this page was silent or could not be followed to the letter:
+
+- A free station's row has two buttons, "Walk-in" and "More"; any other row has "More" alone. "Block" and "Out of service" are in the sheet that "More" opens, with the booking or block that is on the station now. Three buttons do not fit a row at 360 px.
+- A block form is opened from a station and is for that station's tier, because `create_counter_block` takes one tier. That station is ticked; others of the tier can be added, or a number given for the database to pick from. A sheet then says which stations it got.
+- A walk-in length that would run into the station's next booking cannot be pressed, and the sheet says when that booking starts.
+- The up and down arrows move between stations, across the tiers too, and land on the same button of the next row, or on its "More" where it has no "Walk-in".
+- The buttons on a booking are "Seen", "Extend", "End now", and "Cancel booking" or "Cancel block". Extending offers 15 min, 30 min, 1 h and 2 h; ending and cancelling a block ask once in place; cancelling a booking opens the form for the reason.
+- Where a station, a closure or new hours are refused, the app bookings in the way are read for as far ahead as the app sells, not only the board's eight days, and each can be cancelled there. A checked-in squad's booking is listed too, without the button, because `cafe_cancel_booking` refuses it.
+- The form for cancelling an app booking says that the founder sees the reason. The player sees it only from M5, which adds it to `my_booking_details`.
+- "Turn on app bookings" shows only when nothing is missing; until then the list of what is missing stands in its place, with a link to the screen that puts it right.
+- Approval waits for a booking that was checked in, and check-in comes with M5. Until then no new cafe can be approved; the founder can switch app bookings on for one without it.
+- The no-show grace period can be set, although marking a no-show comes with M5, because a booking keeps the period it was made with.
+- "All day" on a closure is the opening window of that day, so a night past midnight goes with it. A day the cafe is closed anyway is refused.
+- Staff can open Settings and Stations. In the first they can only turn app bookings off, in the second only take stations out of service and back.
+- While a cafe is suspended, the preview lists its app bookings still to come for the operator, to keep or cancel.
+- A new cancellation on `/ops` plays the board's sound once and does not repeat; the page has no "Seen" for it, and it leaves the list an hour after the booking was to start.
+- After an action the focus stays where it was, or goes to the button or heading that took its place.
+
 Decided while building M3, where this page was silent:
 
 - The plan's acceptance check for M3 asks for "a walk-in in two taps", but its database functions and `BlockSheet` belong to M4 (`iteration-2/01-scope.md`), so the walk-in and its step of the smoke test are left to M4.
 - A station has nothing to press until M4, so its rows are plain text; arrow keys between stations come with the first action on them.
-- `/cafes/[cafeId]`, the overview, keeps its address, but nothing links to it any more. M4's settings can take over what only it shows, the closures.
+- `/cafes/[cafeId]`, the overview, keeps its address, but nothing links to it any more. What only it showed, the closures, is in Settings since M4.
 - From 1024 px the floor and the list stand side by side and the switch between them goes away.
 - The list leaves out holds that ran out, which were never bookings; the search finds them, and says "Never confirmed", for a player who shows such a code. The search never matches a counter block, because nobody was shown its code.
 - "Today" is the cafe's opening day, so 1:00 am on Sunday belongs to Saturday at a cafe open until 2:00 am. A block that began before today and still runs is listed under today.
@@ -115,7 +135,7 @@ Inside a cafe, a navigation bar (tabs from 768 px, a bottom bar on phones) offer
 
 The screen staff keep open all shift. It reads once per poll: `counter.listBookings(cafeId, boardRange(hours, now))`, every 30 seconds (`refetchInterval: 30_000`, `refetchIntervalInBackground: true`), when the window regains focus, and after every write.
 
-- **Floor view** (the default). For each tier, one row per station: its label; a badge when it is pledged to the app; its state now (Free, In use until 8:30 pm with the block kind or booking code, Out of service); and its next booking today. From M4 each row has "Walk-in": a sheet with 30 min, 1 h, 2 h and 3 h buttons that creates a `walk_in` block on that station starting now. That is two taps. "Block" opens the full form (kind, start, duration, stations or a seat count, note), and "Out of service" toggles the station (M4). The note field is labelled "For staff: no names or numbers", because a phone block's note is where staff would otherwise write who called; the database refuses phone numbers and clears block notes after 30 days (ADR 0017).
+- **Floor view** (the default). For each tier, one row per station: its label; a badge when it is pledged to the app; its state now (Free, In use until 8:30 pm with the block kind or booking code, Out of service); and its next booking today. A free station's row has "Walk-in": a sheet with 30 min, 1 h, 2 h and 3 h buttons that creates a `walk_in` block on that station starting now. That is two taps. Every row has "More": a sheet with what is on the station now and its buttons, "Block", the full form (kind, start, duration, stations or a seat count, note), and "Out of service", which toggles the station. The note field is labelled "For staff: no names or numbers", because a phone block's note is where staff would otherwise write who called; the database refuses phone numbers and clears block notes after 30 days (ADR 0017; the clearing comes with M5's sweeper).
 - **List view.** Today's bookings and blocks in start order, then the next seven days by day. A booking card shows the booking code in large type, the tier, the stations, start and end, the seat count (or "3 players on 1 station" where the price depends on the players), the status, and for app bookings the listed total ("₹240 at the listed rate", since the cafe collects the money); its buttons come from `counterActions` (M3 acknowledge; M4 extend, end, cancel; M5 check in, no-show, complete, move, add time).
 - **New bookings.** A confirmed app booking that is not acknowledged shows in a banner at the top ("New app booking: PS5 Lounge, Sat 7:00 pm, 2 seats, code 9000A1"), with "Seen" on each and "Mark all seen". That includes bookings beyond the board's eight days, which `listBookings` returns whatever their start: the banner shows their date ("Sat, 28 Nov, 7:00 pm"), and they are marked seen there, while the floor and list views keep to the range. The tab title becomes `(2) New bookings · Pixel Den`. An `aria-live="assertive"` region announces each new one.
 - **Sound.** Browsers do not play audio before a user gesture: an `AudioContext` created before one starts suspended and needs `resume()` after one ([Chrome autoplay policy](https://developer.chrome.com/blog/autoplay), read 16 Nov 2026). So on every load, and whenever the `AudioContext` is not running, a persistent banner reads "Sound is off: tap to turn on" and the tab title starts with "Sound off". A remembered choice ("Sound on" pressed on this device before) never hides it; it only means the first tap anywhere turns sound on. After a reload (a PC restart, a browser update, a discarded tab) the board is silent until someone taps, and the banner says so. The alert is two short tones made with the Web Audio API (no audio file), played when a new unacknowledged booking appears and repeated every 60 seconds until none is left. "Test sound" plays it once. The banner and the title always show as well, so sound is never the only signal.
@@ -177,7 +197,7 @@ The website's promise to cafes, "We set your page up and send you the link to ch
 
 ## Accessibility
 
-The target is WCAG 2.2 AA. Every control has a visible label; a control's edge (a form field, a secondary button) uses `--color-field-border` (`#6e6e88`, at least 3:1 against the page and the surfaces, SC 1.4.11), not `--color-border`, which is 1.4:1 and only separates regions; errors are listed in a summary at the top of a form and next to each field, with focus moved to the summary; colour contrast is AA; focus rings are always visible; dialogs and sheets trap focus and close with Escape; the board is fully usable with a keyboard (from M4, when stations have actions, arrow keys move between them and Enter opens the actions); status badges carry text; new bookings are announced through a live region; motion respects `prefers-reduced-motion`; the layout survives 200% zoom.
+The target is WCAG 2.2 AA. Every control has a visible label; a control's edge (a form field, a secondary button) uses `--color-field-border` (`#6e6e88`, at least 3:1 against the page and the surfaces, SC 1.4.11), not `--color-border`, which is 1.4:1 and only separates regions; errors are listed in a summary at the top of a form and next to each field, with focus moved to the summary; colour contrast is AA; focus rings are always visible; dialogs and sheets trap focus and close with Escape; the board is fully usable with a keyboard (arrow keys move between stations and Enter opens the actions); status badges carry text; new bookings are announced through a live region; motion respects `prefers-reduced-motion`; the layout survives 200% zoom.
 
 ## Layout
 
@@ -204,33 +224,34 @@ apps/partner/
       terms/page.tsx, privacy/page.tsx, robots.ts, not-found.tsx, error.tsx, globals.css
     components/           ClientShell, AppShell, SessionGate, ShellLoading, AccountMenu, Dropdown, StateMessage
                           (EmptyState, ErrorState), Banner, Badge, Skeleton, ConfirmButton, useInPlace.ts, copy.ts;
-                          LegalPage; form/ (Form, fields, SaveRow, useForm.ts, copy.ts); later Sheet
+                          LegalPage; Sheet, useFocusAfterChange.ts; form/ (Form, fields, SaveRow, useForm.ts, copy.ts)
     features/auth/        SignInScreen, PhoneForm, CodeForm, useSecondsUntil.ts, copy.ts (+ test)
     features/cafes/       queries.ts, home.ts (+ test), stations.ts (+ test), HomeRedirect, CafesScreen, CafeSwitcher,
                           CafeNav, CafeScreen (what every screen inside a cafe waits for), CheckInvitations,
                           CafeOverviewScreen, PublicPageLink, summaries.tsx, copy.ts (+ test)
-    features/board/       queries.ts, floor.ts, alerts.ts, search.ts, copy.ts (+ tests, test-booking.ts), sound.ts,
-                          useAlertSound.ts, useTabTitle.ts, useWakeLock.ts, BoardScreen, NewBookings, SeenButton,
-                          SoundOff, WatchTools, CodeSearch, FloorView, StationRow, ListView, BookingCard;
-                          BlockSheet (M4)
+    features/board/       queries.ts, floor.ts, alerts.ts, search.ts, blocks.ts, upcoming.ts, copy.ts (+ tests,
+                          test-booking.ts), sound.ts, useAlertSound.ts, useTabTitle.ts, useWakeLock.ts, BoardScreen,
+                          NewBookings, SeenButton, SoundOff, WatchTools, CodeSearch, FloorView, StationRow, ListView,
+                          BookingCard, BookingActions, BookingsInTheWay, WalkInSheet, BlockSheet, StationSheet
     features/listing/     queries.ts, coordinates.ts, details.ts, hours.ts, games.ts (+ tests), ListingScreen,
                           DetailsForm, PositionFields, AreaField, HoursForm, GamesPicker, copy.ts
     features/stations/    queries.ts, labels.ts, tier.ts (+ tests), StationsScreen, TierCard, TierForm, StationRow,
-                          AddStations, copy.ts
-    features/settings/    queries.ts, AppBookingsSwitch, RulesForm, Closures, copy.ts
+                          ServiceSwitch, AddStations, copy.ts
+    features/settings/    queries.ts, closures.ts (+ test), SettingsScreen, AppBookingsSwitch, Approval, RulesForm,
+                          Closures, copy.ts
     features/team/        queries.ts, members.ts (+ test), TeamScreen, Members, Invites, InviteForm, LeaveCafe, copy.ts
     features/preview/     queries.ts, PreviewScreen, PublicListing, Checklist, TermsAcceptance, PublishControls,
-                          copy.ts
+                          Suspension, copy.ts
     features/ops/         queries.ts, new-cafe.ts, copy.ts (+ tests), OperatorScreen (what keeps others out),
-                          NewCafeScreen, AttentionScreen, AttentionList; CafeCancellations (M4)
+                          NewCafeScreen, AttentionScreen, AttentionList, CafeCancellations, PlayerNumber
     providers/            QueryProvider, SessionProvider, CafeProvider
     config/site.ts        name (working title), the legal entity, the founder's support WhatsApp and email
                           (placeholders)
     lib/                  env.ts (+ test), clock.ts, useNow.ts, repositories.ts, errors.ts, save-error.ts (+ test),
-                          format.ts, numbers.ts
+                          format.ts, local-time.ts (+ tests), numbers.ts
 ```
 
-`floor.ts` (each station's state from the bookings and `now`), `alerts.ts` (which bookings are new, when to sound, when to repeat), `search.ts`, `coordinates.ts` and `labels.ts` (expanding "PC-01 to PC-12") are pure and tested with Vitest. Screens compose hooks and components and hold no rules of their own.
+`floor.ts` (each station's state from the bookings and `now`), `blocks.ts` (the lengths on offer, and a block as it is typed), `upcoming.ts` (the bookings a change would have to wait for), `closures.ts`, `alerts.ts` (which bookings are new, when to sound, when to repeat), `search.ts`, `coordinates.ts` and `labels.ts` (expanding "PC-01 to PC-12") are pure and tested with Vitest. Screens compose hooks and components and hold no rules of their own.
 
 ## The end-to-end tests
 
@@ -238,7 +259,7 @@ They run in Chromium over a fixtures build: `NEXT_PUBLIC_GOG_DATA_SOURCE=fixture
 
 `e2e/operator.spec.ts` (M2) is the milestone's acceptance at 360 px: the operator starts a draft cafe, sets its week, adds a tier and stations and invites the owner; the owner signs in, joins, opens the preview and accepts the terms; the operator publishes, and the cafe reads Listed with app bookings Off. It is one test, because the sample world lives in the page and a reload starts it again. `e2e/public-pages.spec.ts` checks the pages anyone can open.
 
-`e2e/smoke.spec.ts` (M3) signs in as the staff persona (`+91 99999 00003`, code 123456); lands on Pixel Den's board; sees the sample unacknowledged booking in the banner, the tab's title and next on its station, and marks it seen; searches its code and finds it; signs out. The page's clock is set to a Saturday evening, because the sample bookings are placed around it and the board shows the cafe's opening day. From M4 it also puts a walk-in on a free PS5 Lounge station for one hour in two taps and sees the station in use. From M5 it also checks the sample booking in, moves it and completes it.
+`e2e/smoke.spec.ts` (M3) signs in as the staff persona (`+91 99999 00003`, code 123456); lands on Pixel Den's board; sees the sample unacknowledged booking in the banner, the tab's title and next on its station, and marks it seen; searches its code and finds it; puts a walk-in on a free PS5 Lounge station for one hour in two taps and sees the station in use (M4); signs out. The page's clock is set to a Saturday evening, because the sample bookings are placed around it and the board shows the cafe's opening day. From M5 it also checks the sample booking in, moves it and completes it.
 
 ## Acceptance
 
