@@ -1,8 +1,7 @@
-import type { Minutes } from '@gog/domain';
+import { formatDuration, type Minutes } from '@gog/domain';
 import { ScrollView, StyleSheet } from 'react-native';
 
 import { Chip } from '../../components/Chip';
-import { formatDuration } from '../../lib/format';
 import { spacing } from '../../lib/theme';
 import { durationOptions } from './slots';
 

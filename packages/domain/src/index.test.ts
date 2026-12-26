@@ -136,6 +136,7 @@ const PUBLIC_VALUES = [
   'weekdayOf',
   'addDays',
   'formatWeekday',
+  'formatDuration',
   'formatWallClockTime',
   'formatIstTime',
   'formatIstDate',

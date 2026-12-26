@@ -1,4 +1,10 @@
-import { effectiveLeadMinutes, formatCount, formatRateCard, formatTierRate } from '@gog/domain';
+import {
+  effectiveLeadMinutes,
+  formatCount,
+  formatDuration,
+  formatRateCard,
+  formatTierRate,
+} from '@gog/domain';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -18,7 +24,6 @@ import { SquadPicker } from '../../../src/features/booking/SquadPicker';
 import { useBookingDraft } from '../../../src/features/booking/useBookingDraft';
 import { isTierBookable } from '../../../src/features/catalog/bookability';
 import { useCafe } from '../../../src/features/catalog/queries';
-import { formatDuration } from '../../../src/lib/format';
 import { useRouteParams } from '../../../src/lib/params';
 import { spacing } from '../../../src/lib/theme';
 

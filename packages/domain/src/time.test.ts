@@ -5,6 +5,7 @@ import {
   formatHHMM,
   formatIstDate,
   formatIstTime,
+  formatDuration,
   formatWallClockTime,
   formatWeekday,
   instantToIst,
@@ -205,6 +206,17 @@ describe('formatWeekday', () => {
 
   it('rejects an out-of-range weekday', () => {
     expect(() => formatWeekday(7)).toThrow(RangeError);
+  });
+});
+
+describe('formatDuration', () => {
+  it.each([
+    [30, '30 min'],
+    [60, '1 h'],
+    [90, '1 h 30 min'],
+    [720, '12 h'],
+  ])('%d minutes is %s', (minutes, expected) => {
+    expect(formatDuration(minutes)).toBe(expected);
   });
 });
 
