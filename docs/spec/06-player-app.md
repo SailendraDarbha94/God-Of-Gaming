@@ -35,6 +35,13 @@ Expo SDK 58, React Native 0.88, New Architecture, Expo Router with typed routes,
 - Expo Router maps `/cafes/[slug]` (web URL shape) to `cafe/[slug]` with a redirect route file `app/cafes/[slug].tsx` that `Redirect`s, so website URLs open the right screen; `app/cafes/index.tsx` redirects a stray `/cafes` or `/cafes/` link to Explore instead of "That screen does not exist".
 - A link that opens the app from closed has the tabs beneath its screen: `app/_layout.tsx` exports `unstable_settings = { anchor: '(tabs)' }`, so a linked cafe has a back button to Explore. The setting applies to links only. Screens that give up on a link go back with `router.dismissTo('/')`, never `replace('/')`, which would leave Explore on top of Explore. "My bookings" on a booking does the same with `dismissTo('/bookings')`, whether a link opened it or not.
 
+## Sharing a booking
+
+- "Share with your squad" on `booking/[id].tsx` opens the phone's share sheet (React Native's `Share`, text only) with a message from `squadMessage` (`src/features/booking/share.ts`): the cafe and its area, the session in IST, the cafe's page on the website, directions (`mapsUrlFor`) and the booking code. The code is there because the counter finds a booking by nothing else (ADR 0017), and the friend who arrives first may not be the booker. The price and the phone number are not.
+- It is offered while the booking is confirmed and has not ended (`isShareable`). A hold cannot be shared, because it may lapse after the message has gone out.
+- The link is the cafe's page, `https://<SITE_HOST>/cafes/<slug>`, which opens in the app where it is installed (Deep links) and otherwise shows the cafe with the store buttons. There is no page for a booking: the website reads the catalog only (ADR 0004), and nothing about who was sent what is stored. So a message already sent does not follow a later cancellation.
+- The message leaves out what would not work for a friend: the page while `EXPO_PUBLIC_SITE_URL` is not an https address, and both links when the cafe is no longer listed. When the cafe could not be loaded, it has the page, which leads to the map, but no directions of its own.
+
 ## Configuration
 
 - `app.config.ts` (not `app.json`): `name`, `slug: "gog-player"`, `scheme`, `version`, `orientation: "portrait"`, `userInterfaceStyle: "dark"`, `ios.bundleIdentifier` and `android.package` from env with placeholders `com.gog.player`, `ios.supportsTablet: false`, `android.adaptiveIcon`, `plugins: ["expo-router", ["expo-splash-screen", {...}]]` (no `expo-secure-store` in iteration 1: AsyncStorage holds the player's access and refresh tokens unencrypted inside the app sandbox, as Supabase's Expo guide defaults to; acceptable for the development build and to be revisited before public launch, ADR 0011, with Supabase's SecureStore adapter, `expo-secure-store` + `aes-js` + `react-native-get-random-values`), `experiments.typedRoutes: true`, `extra.eas.projectId` placeholder. The brand colours it needs for the icon, splash and native backgrounds come from `src/lib/palette.json`, shared with `theme.ts` and `scripts/make-assets.mjs`, because Node evaluates this file and cannot import TypeScript. Deep-link entries (`ios.associatedDomains`, `android.intentFilters`) are emitted only when `EXPO_PUBLIC_SITE_URL` is an https URL; a local http URL yields the `gog://` scheme alone.
@@ -55,7 +62,7 @@ apps/player/
     features/catalog/      queries.ts (ExploreFilter), CafeCard.tsx, TierRow.tsx, HoursList.tsx, AmenityChips.tsx (labels from @gog/domain),
                            bookability.ts (isTierBookable, directBooking), *.test.ts
     features/booking/      queries.ts, slots.ts, useBookingDraft.ts, history.ts (hasStarted, isCancellable,
-                           splitBookings), confirmCancel.ts, SlotGrid.tsx, squad.ts, SquadPicker.tsx, CountStepper.tsx, DurationPicker.tsx, DayPicker.tsx,
+                           splitBookings), confirmCancel.ts, share.ts, SlotGrid.tsx, squad.ts, SquadPicker.tsx, CountStepper.tsx, DurationPicker.tsx, DayPicker.tsx,
                            BookingCard.tsx, copy.ts, *.test.ts
     features/auth/         phone.ts, copy.ts, PhoneForm.tsx, OtpForm.tsx, *.test.ts
     providers/             SessionProvider.tsx, QueryProvider.tsx
