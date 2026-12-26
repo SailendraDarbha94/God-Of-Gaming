@@ -1,10 +1,10 @@
 import {
   BLOCK_KIND_LABELS,
   effectiveStatus,
-  formatCount,
   formatIstDate,
   formatIstTime,
   formatPaise,
+  formatSquad,
   formatWeekday,
   instantToIst,
   isUnacknowledged,
@@ -109,12 +109,10 @@ export function formatWhen(startsAt: IsoInstant, now: IsoInstant): string {
     : `${formatIstDate(startsAt)}, ${time}`;
 }
 
-/** "PS5 Lounge, Sat 7:00 pm, 2 seats, code 9000A1". */
-export function describeBooking(
-  { tier, startsAt, seatCount, code }: PartnerBooking,
-  now: IsoInstant,
-): string {
-  return `${tier.name}, ${formatWhen(startsAt, now)}, ${formatCount(seatCount, 'seat')}, code ${code}`;
+/** "PS5 Lounge, Sat 7:00 pm, 3 players on 1 station, code 9000A1". */
+export function describeBooking(booking: PartnerBooking, now: IsoInstant): string {
+  const { tier, startsAt, code } = booking;
+  return `${tier.name}, ${formatWhen(startsAt, now)}, ${formatSquad(booking)}, code ${code}`;
 }
 
 export function newBookingMessage(booking: PartnerBooking, now: IsoInstant): string {

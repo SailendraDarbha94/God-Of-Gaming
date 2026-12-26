@@ -22,6 +22,12 @@ describe("the board's sentences", () => {
     );
   });
 
+  it('say how many are coming where the price depends on it', () => {
+    expect(newBookingMessage({ ...BOOKING, playerCount: 5 }, NOW)).toBe(
+      'New app booking: PS5 Lounge, Sat 7:00 pm, 5 players on 2 stations, code 9000A1',
+    );
+  });
+
   it('add the date from the seventh day on, when the weekday comes round again', () => {
     const nextSaturday = { ...BOOKING, startsAt: at(7 * 24 + 19) };
     expect(newBookingMessage(nextSaturday, NOW)).toBe(

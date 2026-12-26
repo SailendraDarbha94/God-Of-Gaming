@@ -11,6 +11,7 @@ function tier(...stations: Pick<Station, 'isActive' | 'isAppBookable'>[]): Partn
     name: 'Standard PC',
     description: null,
     hourlyRatePaise: 8000,
+    groupRatesPaise: [],
     specs: {},
     sortOrder: 0,
     stations: stations.map((station, index) => ({

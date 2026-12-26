@@ -2,6 +2,7 @@ import {
   err,
   LISTING_RULES,
   slugify,
+  takesGroupRates,
   validateTier,
   type FieldIssue,
   type PartnerTier,
@@ -26,6 +27,8 @@ export interface TierDraft {
   name: string;
   /** Rupees an hour. */
   rate: string;
+  /** The same for 2, 3 and 4 players; blank where the cafe has no such price. */
+  groupRates: readonly string[];
   description: string;
   specs: readonly SpecDraft[];
   sortOrder: string;
@@ -33,6 +36,7 @@ export interface TierDraft {
 
 const PAISE = 100;
 const SPEC_KEY_MAX = 32;
+const NO_GROUP_RATES = Array.from({ length: LISTING_RULES.groupRatesMax }, () => '');
 
 /** An empty tier, after the cafe's others. */
 export function newTierDraft(tiers: readonly PartnerTier[]): TierDraft {
@@ -41,6 +45,7 @@ export function newTierDraft(tiers: readonly PartnerTier[]): TierDraft {
     kind: 'pc',
     name: '',
     rate: '',
+    groupRates: NO_GROUP_RATES,
     description: '',
     specs: [],
     sortOrder: String(Math.min(last + 1, LISTING_RULES.tierSortOrderMax)),
@@ -51,7 +56,11 @@ export function toTierDraft(tier: PartnerTier): TierDraft {
   return {
     kind: tier.kind,
     name: tier.name,
-    rate: String(tier.hourlyRatePaise / PAISE),
+    rate: toRupees(tier.hourlyRatePaise),
+    groupRates: NO_GROUP_RATES.map((blank, index) => {
+      const paise = tier.groupRatesPaise[index];
+      return paise === undefined ? blank : toRupees(paise);
+    }),
     description: tier.description ?? '',
     specs: Object.entries(tier.specs).map(([name, value], id) => ({ id, name, value })),
     sortOrder: String(tier.sortOrder),
@@ -71,9 +80,24 @@ function specKey(name: string): string {
     : slugify(trimmed).replace(/-/g, '_').slice(0, SPEC_KEY_MAX) || trimmed;
 }
 
+function toRupees(paise: number): string {
+  return String(paise / PAISE);
+}
+
 /** Rupees to paise without the dust of floating point: 62.55 is 6255, and 80.555 is not whole. */
 function toPaise(rupees: number): number {
   return Number((rupees * PAISE).toFixed(3));
+}
+
+/**
+ * The prices for more players, none for a kind they do not share. Blank ones at the end are prices the
+ * cafe does not have; one before a price is an omission, and `NaN` tells the rules so.
+ */
+function groupRatesOf({ kind, groupRates }: TierDraft): number[] {
+  const last = groupRates.findLastIndex((rate) => rate.trim() !== '');
+  return takesGroupRates(kind)
+    ? groupRates.slice(0, last + 1).map((rate) => toPaise(numberFrom(rate)))
+    : [];
 }
 
 /** The draft against the listing rules, with every issue on the field that shows it. */
@@ -96,6 +120,7 @@ export function checkTier(draft: TierDraft, id: TierInput['id']): Result<TierInp
     name: draft.name,
     description: draft.description,
     hourlyRatePaise: toPaise(numberFrom(draft.rate)),
+    groupRatesPaise: groupRatesOf(draft),
     specs: Object.fromEntries(rows.map(({ key, value }) => [key, value])),
     sortOrder: numberFrom(draft.sortOrder),
   });

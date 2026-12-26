@@ -1,6 +1,6 @@
 import {
   amenityLabel,
-  formatHourlyRate,
+  formatTierRate,
   groupHoursForDisplay,
   STATION_KIND_LABELS,
   type OpeningHours,
@@ -68,7 +68,7 @@ export function StationsSummary({ tiers }: { tiers: PartnerTier[] }) {
         <li key={tier.id} className="py-2">
           <p className="flex flex-wrap justify-between gap-x-4">
             <span className="font-semibold">{tier.name}</span>
-            <span>{formatHourlyRate(tier.hourlyRatePaise)}</span>
+            <span>{formatTierRate(tier)}</span>
           </p>
           <p className="text-muted">
             {STATION_KIND_LABELS[tier.kind]} · {describeStations(tier)}

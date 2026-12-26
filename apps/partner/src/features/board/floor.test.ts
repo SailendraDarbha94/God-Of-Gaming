@@ -10,6 +10,7 @@ const TIER: PartnerTier = {
   name: 'PS5 Lounge',
   description: null,
   hourlyRatePaise: 12_000,
+  groupRatesPaise: [],
   specs: {},
   sortOrder: 0,
   stations: [401, 402, 403].map((no, index) => ({

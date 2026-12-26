@@ -40,9 +40,9 @@ export default function PrivacyPage() {
       </LegalSection>
       <LegalSection title="What a cafe sees about players">
         <p>
-          The board shows bookings, not players: a code, the stations, the time, the seats, the
-          status and what it comes to at your listed rate. It never shows a player&apos;s name or
-          number. The player shows the code at the counter.
+          The board shows bookings, not players: a code, the stations, the time, the seats, how many
+          are playing, the status and what it comes to at your listed rate. It never shows a
+          player&apos;s name or number. The player shows the code at the counter.
         </p>
         <p>
           We can look up a player&apos;s number to reach them about a booking, for example if the

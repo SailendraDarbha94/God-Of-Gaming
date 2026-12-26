@@ -1,7 +1,8 @@
 import {
   amenityLabel,
   formatCount,
-  formatHourlyRate,
+  formatRateCard,
+  formatTierRate,
   mapsUrlFor,
   STATION_KIND_LABELS,
   whatsappUrl,
@@ -57,17 +58,19 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Tier({ tier }: { tier: StationTier }) {
   const specs = Object.values(tier.specs);
+  const rateCard = formatRateCard(tier);
   return (
     <li className="py-3">
       <p className="flex flex-wrap justify-between gap-x-4">
         <span className="font-semibold">{tier.name}</span>
-        <span>{formatHourlyRate(tier.hourlyRatePaise)}</span>
+        <span>{formatTierRate(tier)}</span>
       </p>
       <p className="text-muted">
         {[STATION_KIND_LABELS[tier.kind], formatCount(tier.stationCount, 'station'), ...specs].join(
           ' · ',
         )}
       </p>
+      {rateCard === null ? null : <p>{rateCard}</p>}
       {tier.description === null ? null : <p className="mt-1">{tier.description}</p>}
     </li>
   );
