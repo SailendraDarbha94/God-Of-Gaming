@@ -100,6 +100,7 @@ describe('FixturePartnerRepository specifics', () => {
       startsAt: '2026-11-17T08:30:00Z',
       durationMinutes: 60,
       seatCount: 1,
+      playerCount: null,
     };
 
     const first = await player.createHold(request);
@@ -124,6 +125,7 @@ describe('FixtureListingRepository specifics', () => {
     startsAt: '2026-11-17T15:30:00Z',
     durationMinutes: 60,
     seatCount: 1,
+    playerCount: null,
   };
 
   async function booked() {
@@ -336,6 +338,7 @@ describe('FixtureCounterRepository specifics', () => {
       startsAt: '2026-11-12T12:30:00Z',
       durationMinutes: 60,
       seatCount: 1,
+      playerCount: 2,
     });
     moveTo('2026-11-13T13:29:59Z');
     expect(await operator.bookerPhone(booked.id)).toBe(PLAYER);
@@ -352,6 +355,7 @@ describe('FixtureCounterRepository specifics', () => {
       startsAt: '2026-11-10T08:30:00Z',
       durationMinutes: 60,
       seatCount: 1,
+      playerCount: 2,
     });
     const stored = world.bookings.get(booked.id);
     if (stored === undefined) {

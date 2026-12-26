@@ -56,6 +56,7 @@ const READY: PartnerCafe = {
       name: 'Standard PC',
       description: null,
       hourlyRatePaise: 7000,
+      groupRatesPaise: [],
       specs: { gpu: 'RTX 4060' },
       sortOrder: 0,
       stations: [

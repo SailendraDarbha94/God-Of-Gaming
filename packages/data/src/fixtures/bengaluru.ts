@@ -140,6 +140,8 @@ interface TierSeed {
   name: string;
   kind: StationKind;
   hourlyRatePaise: number;
+  /** For 2, 3 and 4 players on a console; one price a station unless given. */
+  groupRatesPaise?: number[];
   stationCount: number;
   /** Station labels are `<prefix>-01`, `<prefix>-02`, … so two PC tiers never share a label. */
   labelPrefix: string;
@@ -197,6 +199,7 @@ const CAFE_SEEDS: CafeSeed[] = [
         name: 'PS5 Lounge',
         kind: 'ps5',
         hourlyRatePaise: 15000,
+        groupRatesPaise: [27000, 37500, 48000],
         stationCount: 4,
         labelPrefix: 'PS5',
         description: 'PS5 consoles on 55-inch 4K screens in a separate room.',
@@ -363,6 +366,7 @@ const CAFE_SEEDS: CafeSeed[] = [
         name: 'Switch Corner',
         kind: 'switch',
         hourlyRatePaise: 10000,
+        groupRatesPaise: [15000, 20000, 25000],
         stationCount: 2,
         labelPrefix: 'NSW',
         description: 'Nintendo Switch 2 consoles with local multiplayer.',
@@ -455,6 +459,7 @@ function tiersFor(cafeNo: number, seed: CafeSeed): StationTier[] {
     name: tier.name,
     description: tier.description,
     hourlyRatePaise: tier.hourlyRatePaise,
+    groupRatesPaise: tier.groupRatesPaise ?? [],
     stationCount: tier.stationCount,
     bookableStationCount: tier.stationCount,
     specs: tier.specs,

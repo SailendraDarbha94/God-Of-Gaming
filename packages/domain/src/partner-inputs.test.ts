@@ -45,6 +45,7 @@ const TIER: TierInput = {
   name: 'Standard PC',
   description: 'Everyday PCs.',
   hourlyRatePaise: 7000,
+  groupRatesPaise: [],
   specs: { gpu: 'RTX 4060', refresh_rate: '144 Hz' },
   sortOrder: 0,
 };
@@ -173,6 +174,35 @@ describe('validateTier', () => {
     ],
   ])('checks %j', (change, expected) => {
     expect(issuesOf(validateTier({ ...TIER, ...change }))).toEqual(expected);
+  });
+
+  it.each([
+    [[], []],
+    [[7000, 7000, 7000], []],
+    [[12600], []],
+    [[12600, 500000, 500000], []],
+    [[12600, 500001], ['groupRatesPaise.1: out_of_range']],
+    [[NaN, 17500], ['groupRatesPaise.0: missing']],
+    [[12600.5], ['groupRatesPaise.0: out_of_range']],
+    [[6900], ['groupRatesPaise.0: out_of_range']],
+    [[12600, 12500, 12700], ['groupRatesPaise.1: out_of_range']],
+    [[8000, 9000, 10000, 11000], ['groupRatesPaise: too_long']],
+  ])('checks a console priced %j for more players', (groupRatesPaise, expected) => {
+    expect(issuesOf(validateTier({ ...TIER, kind: 'ps5', groupRatesPaise }))).toEqual(expected);
+  });
+
+  it.each([
+    ['pc', false],
+    ['ps5', true],
+    ['xbox', true],
+    ['switch', true],
+    ['vr', false],
+    ['sim_racing', false],
+    ['other', true],
+  ] as const)('a price per player on %s is accepted: %s', (kind, accepted) => {
+    expect(issuesOf(validateTier({ ...TIER, kind, groupRatesPaise: [12600] }))).toEqual(
+      accepted ? [] : ['groupRatesPaise: invalid_format'],
+    );
   });
 
   it('says the rate in rupees', () => {

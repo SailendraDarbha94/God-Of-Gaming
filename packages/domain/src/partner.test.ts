@@ -41,6 +41,7 @@ const DRAFT: PartnerCafe = {
       name: 'Standard PC',
       description: null,
       hourlyRatePaise: 7000,
+      groupRatesPaise: [],
       specs: { gpu: 'RTX 4060' },
       sortOrder: 0,
       stations: [
@@ -125,6 +126,7 @@ describe('PartnerBooking', () => {
     startsAt: '2026-11-20T12:30:00Z',
     endsAt: '2026-11-20T14:30:00Z',
     seatCount: 1,
+    playerCount: 1,
     hourlyRatePaise: 15000,
     totalPaise: 30000,
     holdExpiresAt: null,

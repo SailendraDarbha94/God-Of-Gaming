@@ -29,7 +29,7 @@ const CAFE_SELECT = `
   area:areas!inner(slug, name, city:cities!inner(slug, name)),
   images:cafe_images(id, url, alt, sort_order),
   hours:cafe_hours(weekday, opens_at, closes_at, is_overnight),
-  tiers:station_tiers(id, cafe_id, kind, name, description, hourly_rate_paise, specs, sort_order, stations(id, is_app_bookable)),
+  tiers:station_tiers(id, cafe_id, kind, name, description, hourly_rate_paise, group_rates_paise, specs, sort_order, stations(id, is_app_bookable)),
   games:cafe_games(game:games(id, slug, name, kinds))
 `;
 

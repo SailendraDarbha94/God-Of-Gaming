@@ -136,6 +136,15 @@ const PUBLIC_VALUES = [
   // money
   'formatPaise',
   'formatHourlyRate',
+  // pricing
+  'takesGroupRates',
+  'maxPlayersPerStation',
+  'splitPlayers',
+  'hasRateFor',
+  'stationRatePaise',
+  'formatTierRate',
+  'formatRateCard',
+  'formatSquad',
   // counts
   'formatCount',
   // slug
@@ -190,6 +199,14 @@ describe('@gog/domain public surface', () => {
       'groupHoursForDisplay',
       'formatPaise',
       'formatHourlyRate',
+      'takesGroupRates',
+      'maxPlayersPerStation',
+      'splitPlayers',
+      'hasRateFor',
+      'stationRatePaise',
+      'formatTierRate',
+      'formatRateCard',
+      'formatSquad',
       'formatCount',
       'slugify',
       'normaliseIndianMobileInput',

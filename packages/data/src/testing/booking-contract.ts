@@ -47,6 +47,11 @@ const STANDARD_PC = must(
   PIXEL_DEN.tiers.find((tier) => tier.name === 'Standard PC'),
   'Standard PC tier',
 );
+/** Four consoles, priced by the players on each: Rs 150, 270, 375 and 480 an hour for 1 to 4. */
+const PS5_LOUNGE = must(
+  PIXEL_DEN.tiers.find((tier) => tier.name === 'PS5 Lounge'),
+  'PS5 Lounge tier',
+);
 const FRAME_RATE_PRO_PC = fixtureId(321);
 const UNKNOWN_ID = fixtureId(999);
 const DURATION = 60;
@@ -71,10 +76,11 @@ async function expectBookingError(action: Promise<unknown>, code: BookingErrorCo
  * when a stack is configured, the Supabase implementation. Requests are placed one week after the
  * harness clock on Pixel Den's Standard PC tier, each test at its own hour so they never overlap:
  * 14:00 and 16:00 for the lifecycle, 20:00 for capacity, 17:00 to 19:00 and 21:00 for the per-account
- * cap, 12:00 for expiry, 13:00 for the start. That one comes last, because it moves the clock to the
- * booked day and leaves its booking confirmed; every other hold is cancelled again, so the caller ends
- * each test without a live hold. A Supabase target must be seeded and quiet (no other holds on that
- * tier a week ahead, and no live holds by the test user) for the seat counts and the cap to hold.
+ * cap, 12:00 for expiry, 13:00 for the start; and at 15:00 on the PS5 Lounge. The one for the start
+ * comes last, because it moves the clock to the booked day and leaves its booking confirmed; every other
+ * hold is cancelled again, so the caller ends each test without a live hold. A Supabase target must be
+ * seeded and quiet (no other holds on those two tiers a week ahead, and no live holds by the test user)
+ * for the seat counts and the cap to hold.
  */
 export function describeBookingRepository(name: string, factory: BookingHarnessFactory): void {
   describe(name, () => {
@@ -88,14 +94,19 @@ export function describeBookingRepository(name: string, factory: BookingHarnessF
     const hold = async (
       startMinutes: number,
       seatCount: number,
-      ids: { cafeId?: Uuid; tierId?: Uuid } = {},
+      {
+        cafeId = PIXEL_DEN.id,
+        tierId = STANDARD_PC.id,
+        playerCount = null,
+      }: { cafeId?: Uuid; tierId?: Uuid; playerCount?: number | null } = {},
     ): Promise<Booking> => {
       const booking = await harness.repository.createHold({
-        cafeId: ids.cafeId ?? PIXEL_DEN.id,
-        tierId: ids.tierId ?? STANDARD_PC.id,
+        cafeId,
+        tierId,
         startsAt: at(startMinutes),
         durationMinutes: DURATION,
         seatCount,
+        playerCount,
       });
       created.push(booking.id);
       return booking;
@@ -221,7 +232,9 @@ export function describeBookingRepository(name: string, factory: BookingHarnessF
           status: 'held',
           source: 'app',
           seatCount: 2,
+          playerCount: null,
           hourlyRatePaise: STANDARD_PC.hourlyRatePaise,
+          groupRatesPaise: [],
           lockFeePaise: 0,
           startsAt: at(FIRST),
           endsAt: at(FIRST + DURATION),
@@ -230,9 +243,10 @@ export function describeBookingRepository(name: string, factory: BookingHarnessF
         });
         expect(first.totalPaise).toBe(
           quote({
-            hourlyRatePaise: STANDARD_PC.hourlyRatePaise,
+            ...STANDARD_PC,
             durationMinutes: DURATION,
             seatCount: 2,
+            playerCount: null,
           }).totalPaise,
         );
         expect(first.seats).toHaveLength(2);
@@ -304,6 +318,46 @@ export function describeBookingRepository(name: string, factory: BookingHarnessF
       });
     });
 
+    describe('a tier priced by the number of players', () => {
+      const AFTERNOON = 15 * 60;
+      const tierId = PS5_LOUNGE.id;
+
+      it('prices each station by the players on it, and copies the rates', async () => {
+        const held = await hold(AFTERNOON, 2, { tierId, playerCount: 5 });
+        // 3 on one console and 2 on the other: Rs 375 + 270.
+        const booked = {
+          seatCount: 2,
+          playerCount: 5,
+          hourlyRatePaise: 15_000,
+          groupRatesPaise: [27_000, 37_500, 48_000],
+          totalPaise: 64_500,
+        };
+        expect(held).toMatchObject(booked);
+        expect(held.totalPaise).toBe(quote({ ...held, durationMinutes: DURATION }).totalPaise);
+        expect(held.seats).toHaveLength(2);
+        const mine = await harness.repository.listMine();
+        expect(mine.find((booking) => booking.id === held.id)).toMatchObject(booked);
+        await harness.repository.cancel(held.id);
+      });
+
+      it.each([
+        [1, null],
+        [1, 0],
+        [1, 5],
+        [2, 1],
+        [2, 9],
+      ])('has no rate for %d stations with %j players', async (seatCount, playerCount) => {
+        await expectBookingError(
+          hold(AFTERNOON, seatCount, { tierId, playerCount }),
+          'no_rate_for_players',
+        );
+      });
+
+      it('takes no number of players where the price does not depend on it', async () => {
+        await expectBookingError(hold(AFTERNOON, 1, { playerCount: 1 }), 'no_rate_for_players');
+      });
+    });
+
     describe('rules', () => {
       it('rejects a request the booking rules forbid', async () => {
         const base = {
@@ -312,6 +366,7 @@ export function describeBookingRepository(name: string, factory: BookingHarnessF
           startsAt: at(14 * 60),
           durationMinutes: DURATION,
           seatCount: 1,
+          playerCount: null,
         };
         const { repository } = harness;
         await expectBookingError(
@@ -431,6 +486,7 @@ export function describeBookingRepository(name: string, factory: BookingHarnessF
             startsAt: at(14 * 60),
             durationMinutes: DURATION,
             seatCount: 1,
+            playerCount: null,
           }),
           'auth_required',
         );

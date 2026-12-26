@@ -24,6 +24,8 @@ const HELD_ROW = {
   source: 'app',
   created_at: '2026-11-19T10:00:00.25+00:00',
   updated_at: '2026-11-19T10:00:00.25+00:00',
+  player_count: null,
+  group_rates_paise: [],
   seats: [
     {
       station_id: '00000000-0000-4000-8000-000000031101',
@@ -58,7 +60,9 @@ describe('toBooking', () => {
       startsAt: '2026-11-20T16:30:00Z',
       endsAt: '2026-11-20T18:00:00Z',
       seatCount: 3,
+      playerCount: null,
       hourlyRatePaise: 8025,
+      groupRatesPaise: [],
       totalPaise: 36114,
       lockFeePaise: 0,
       holdExpiresAt: '2026-11-19T10:10:00Z',
@@ -84,15 +88,19 @@ describe('toBooking', () => {
     });
   });
 
-  it('keeps invariant 2: the total is the quote of the copied rate over the booked range', () => {
-    const booking = toBooking(HELD_ROW);
-    expect(
-      quote({
-        hourlyRatePaise: booking.hourlyRatePaise,
-        durationMinutes: minutesBetween(booking.startsAt, booking.endsAt),
-        seatCount: booking.seatCount,
-      }).totalPaise,
-    ).toBe(booking.totalPaise);
+  // The second is 7 players on 3 consoles for 90 minutes, as pgTAP 003 books it on the PS5 Lounge.
+  it.each([
+    {},
+    {
+      player_count: 7,
+      hourly_rate_paise: 15000,
+      group_rates_paise: [27000, 37500, 48000],
+      total_paise: 137250,
+    },
+  ])('keeps invariant 2 for %j: the total is the quote of what was copied', (columns) => {
+    const booking = toBooking({ ...HELD_ROW, ...columns });
+    const durationMinutes = minutesBetween(booking.startsAt, booking.endsAt);
+    expect(quote({ ...booking, durationMinutes }).totalPaise).toBe(booking.totalPaise);
   });
 
   it('maps a confirmed booking without a hold expiry and with no seats json', () => {

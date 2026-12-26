@@ -29,8 +29,16 @@ const WEEKEND_LATE: OpeningHours[] = [
 
 const FRIDAY = '2026-11-20';
 
-function heldBooking(startsAt: string, durationMinutes: number, seatCount: number): Booking {
-  const hourlyRatePaise = 8025;
+const FLAT = { hourlyRatePaise: 8025, groupRatesPaise: [] };
+const PER_PLAYER = { hourlyRatePaise: 7001, groupRatesPaise: [9001, 12_001] };
+
+function heldBooking(
+  startsAt: string,
+  durationMinutes: number,
+  seatCount: number,
+  playerCount: number | null = null,
+): Booking {
+  const rates = playerCount === null ? FLAT : PER_PLAYER;
   return {
     id: '6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c',
     cafe: { id: CAFE_ID, slug: 'pixel-den-koramangala', name: 'Pixel Den' },
@@ -39,8 +47,9 @@ function heldBooking(startsAt: string, durationMinutes: number, seatCount: numbe
     startsAt,
     endsAt: addMinutes(startsAt, durationMinutes),
     seatCount,
-    hourlyRatePaise,
-    totalPaise: quote({ hourlyRatePaise, durationMinutes, seatCount }).totalPaise,
+    playerCount,
+    ...rates,
+    totalPaise: quote({ ...rates, durationMinutes, seatCount, playerCount }).totalPaise,
     lockFeePaise: 0,
     holdExpiresAt: '2026-11-04T10:10:00Z',
     source: 'app',
@@ -62,6 +71,7 @@ describe('invariant 1: endsAt is startsAt + duration and inside opening hours', 
       startsAt,
       durationMinutes: 90,
       seatCount: 3,
+      playerCount: null,
     };
     const validated = validateBookingRequest(request, '2026-11-19T10:00:00Z');
     expect(validated.ok).toBe(true);
@@ -80,34 +90,35 @@ describe('invariant 1: endsAt is startsAt + duration and inside opening hours', 
   });
 });
 
-describe('invariant 2: totalPaise is the quote of the copied rate over the booked range', () => {
+describe('invariant 2: totalPaise is the quote of the copied rates over the booked range', () => {
   it.each([
-    [30, 1, 4013],
-    [90, 3, 36_114],
-    [60, 2, 16_050],
-    [360, 10, 481_500],
-  ])('%d minutes × %d seats totals %d paise', (durationMinutes, seatCount, expectedTotal) => {
-    const booking = heldBooking(istToInstant(FRIDAY, 22 * 60), durationMinutes, seatCount);
-    const recomputed = quote({
-      hourlyRatePaise: booking.hourlyRatePaise,
-      durationMinutes: minutesBetween(booking.startsAt, booking.endsAt),
-      seatCount: booking.seatCount,
-    });
-    expect(booking.totalPaise).toBe(expectedTotal);
-    expect(booking.totalPaise).toBe(recomputed.totalPaise);
-  });
+    [30, 1, null, 4013],
+    [90, 3, null, 36_114],
+    [60, 2, null, 16_050],
+    [360, 10, null, 481_500],
+    [30, 2, 3, 8002],
+    [60, 2, 6, 24_002],
+  ])(
+    '%d minutes × %d seats for %j players totals %d paise',
+    (durationMinutes, seatCount, playerCount, expectedTotal) => {
+      const startsAt = istToInstant(FRIDAY, 22 * 60);
+      const booking = heldBooking(startsAt, durationMinutes, seatCount, playerCount);
+      const recomputed = quote({
+        ...booking,
+        durationMinutes: minutesBetween(booking.startsAt, booking.endsAt),
+      });
+      expect(booking.totalPaise).toBe(expectedTotal);
+      expect(booking.totalPaise).toBe(recomputed.totalPaise);
+    },
+  );
 
   it('is checkable from the booking alone when the tier price changes later', () => {
     const booking = heldBooking(istToInstant(FRIDAY, 22 * 60), 60, 2);
-    const repricedTier = { hourlyRatePaise: 9000 };
-    expect(
-      quote({ hourlyRatePaise: repricedTier.hourlyRatePaise, durationMinutes: 60, seatCount: 2 })
-        .totalPaise,
-    ).not.toBe(booking.totalPaise);
-    expect(
-      quote({ hourlyRatePaise: booking.hourlyRatePaise, durationMinutes: 60, seatCount: 2 })
-        .totalPaise,
-    ).toBe(booking.totalPaise);
+    const repricedTier = { hourlyRatePaise: 9000, groupRatesPaise: [] };
+    expect(quote({ ...booking, ...repricedTier, durationMinutes: 60 }).totalPaise).not.toBe(
+      booking.totalPaise,
+    );
+    expect(quote({ ...booking, durationMinutes: 60 }).totalPaise).toBe(booking.totalPaise);
   });
 });
 

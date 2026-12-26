@@ -90,6 +90,7 @@ const CAFE_ROW = {
       name: 'PS5 Lounge',
       description: 'PS5 consoles on 55-inch 4K screens in a separate room.',
       hourly_rate_paise: 15000,
+      group_rates_paise: [27000, 37500, 48000],
       specs: { display: '55" 4K' },
       sort_order: 2,
       created_at: '2026-11-04T06:30:00+00:00',
@@ -106,6 +107,7 @@ const CAFE_ROW = {
       name: 'Standard PC',
       description: null,
       hourly_rate_paise: 8000,
+      group_rates_paise: [],
       specs: { gpu: 'RTX 4060', refresh_rate: '165 Hz' },
       sort_order: 0,
       created_at: '2026-11-04T06:30:00+00:00',
@@ -269,11 +271,13 @@ describe('toCafe', () => {
       name: 'Standard PC',
       description: null,
       hourlyRatePaise: 8000,
+      groupRatesPaise: [],
       stationCount: 3,
       bookableStationCount: 3,
       specs: { gpu: 'RTX 4060', refresh_rate: '165 Hz' },
       sortOrder: 0,
     });
+    expect(cafe.tiers[1]?.groupRatesPaise).toEqual([27000, 37500, 48000]);
     expect(cafe.games.map((game) => game.name)).toEqual(['Counter-Strike 2', 'Valorant']);
   });
 

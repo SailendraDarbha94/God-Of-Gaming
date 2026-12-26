@@ -43,6 +43,8 @@ export const StationTier = z.object({
   name: z.string(),
   description: z.string().nullable(),
   hourlyRatePaise: Paise,
+  /** For 2, 3 and 4 players on a station, where the price depends on it (`StationRates`, ADR 0019). */
+  groupRatesPaise: z.array(Paise),
   /** Stations in service, whoever sells them. */
   stationCount: z.number().int().nonnegative(),
   /** Those the cafe also pledges to the app: the most a booking can get (ADR 0016). */

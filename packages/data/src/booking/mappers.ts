@@ -28,7 +28,9 @@ const BookingDetailsRow = z.object({
   starts_at: InstantColumn,
   ends_at: InstantColumn,
   seat_count: z.number(),
+  player_count: z.number().nullable(),
   hourly_rate_paise: z.number(),
+  group_rates_paise: z.array(z.number()),
   total_paise: z.number(),
   lock_fee_paise: z.number(),
   hold_expires_at: InstantColumn.nullable(),
@@ -42,7 +44,7 @@ const AvailabilityRow = z.object({
   free_seats: z.number(),
 });
 
-/** The names and the rate are the values copied at hold time, never live catalog values. */
+/** The names and the rates are the values copied at hold time, never live catalog values. */
 export function toBooking(row: unknown): Booking {
   const r = parseOrThrow(BookingDetailsRow, row, 'booking_details row');
   return parseOrThrow(
@@ -55,7 +57,9 @@ export function toBooking(row: unknown): Booking {
       startsAt: r.starts_at,
       endsAt: r.ends_at,
       seatCount: r.seat_count,
+      playerCount: r.player_count,
       hourlyRatePaise: r.hourly_rate_paise,
+      groupRatesPaise: r.group_rates_paise,
       totalPaise: r.total_paise,
       lockFeePaise: r.lock_fee_paise,
       holdExpiresAt: r.hold_expires_at,

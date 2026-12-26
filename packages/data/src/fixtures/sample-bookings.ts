@@ -27,6 +27,8 @@ interface Sample {
   userId: Uuid | null;
   tierNo: number;
   labels: string[];
+  /** On a tier priced by the number of players. */
+  playerCount?: number;
   startsAt: IsoInstant;
   minutes: number;
   /** Minutes before `now` that it was made. */
@@ -48,6 +50,7 @@ export function sampleBookings(cafe: FixtureCafe, now: IsoInstant): StoredBookin
       userId: PLAYER_ONE,
       tierNo: 313,
       labels: ['PS5-01'],
+      playerCount: 3,
       startsAt: nextHalfHour,
       minutes: 120,
       // Long enough ago for the founder's list as well (ADR 0016).
@@ -102,14 +105,17 @@ export function sampleBookings(cafe: FixtureCafe, now: IsoInstant): StoredBookin
 }
 
 function toStored(cafe: FixtureCafe, sample: Sample, now: IsoInstant): StoredBooking {
-  const { userId, labels, startsAt, minutes, status } = sample;
+  const { userId, labels, playerCount = null, startsAt, minutes, status } = sample;
   const tier = cafe.tiers.find((candidate) => candidate.id === fixtureId(sample.tierNo));
   if (tier === undefined) {
     throw new RangeError(`Unknown tier in fixtures: ${sample.tierNo}`);
   }
   const isBlock = userId === null;
   const createdAt = addMinutes(now, -sample.madeAgo);
-  const hourlyRatePaise = isBlock ? 0 : tier.hourlyRatePaise;
+  const seatCount = labels.length;
+  const rates = isBlock
+    ? { hourlyRatePaise: 0, groupRatesPaise: [] }
+    : { hourlyRatePaise: tier.hourlyRatePaise, groupRatesPaise: tier.groupRatesPaise };
   return {
     userId,
     phone: null,
@@ -120,10 +126,10 @@ function toStored(cafe: FixtureCafe, sample: Sample, now: IsoInstant): StoredBoo
       status,
       startsAt,
       endsAt: addMinutes(startsAt, minutes),
-      seatCount: labels.length,
-      hourlyRatePaise,
-      totalPaise: quote({ hourlyRatePaise, durationMinutes: minutes, seatCount: labels.length })
-        .totalPaise,
+      seatCount,
+      playerCount,
+      ...rates,
+      totalPaise: quote({ ...rates, durationMinutes: minutes, seatCount, playerCount }).totalPaise,
       lockFeePaise: 0,
       holdExpiresAt: status === 'held' ? holdExpiresAt(createdAt) : null,
       source: isBlock ? 'counter' : 'app',

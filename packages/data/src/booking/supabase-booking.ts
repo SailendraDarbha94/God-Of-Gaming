@@ -93,6 +93,7 @@ export class SupabaseBookingRepository implements BookingRepository {
       p_starts_at: request.startsAt,
       p_duration_minutes: request.durationMinutes,
       p_seat_count: request.seatCount,
+      ...(request.playerCount === null ? {} : { p_player_count: request.playerCount }),
     });
     if (error !== null) {
       throw bookingFailure('create_booking', error);

@@ -208,6 +208,11 @@ export function describeCatalogRepository(name: string, factory: CatalogFactory)
         ]);
         expect(cafe.tiers.map((tier) => tier.stationCount)).toEqual([12, 8, 4]);
         expect(cafe.tiers.map((tier) => tier.hourlyRatePaise)).toEqual([8000, 12000, 15000]);
+        expect(cafe.tiers.map((tier) => tier.groupRatesPaise)).toEqual([
+          [],
+          [],
+          [27000, 37500, 48000],
+        ]);
         expect(cafe.tiers.map((tier) => tier.kind)).toEqual(['pc', 'pc', 'ps5']);
         expect(cafe.tiers[0]).toEqual({
           id: fixtureId(311),
@@ -216,6 +221,7 @@ export function describeCatalogRepository(name: string, factory: CatalogFactory)
           name: 'Standard PC',
           description: 'Everyday competitive PCs on 165 Hz monitors.',
           hourlyRatePaise: 8000,
+          groupRatesPaise: [],
           stationCount: 12,
           bookableStationCount: 12,
           specs: { gpu: 'RTX 4060', refresh_rate: '165 Hz' },

@@ -54,6 +54,7 @@ const tier: StationTier = {
   name: 'Standard PC',
   description: 'RTX 4060, 165 Hz',
   hourlyRatePaise: 8000,
+  groupRatesPaise: [],
   stationCount: 12,
   bookableStationCount: 8,
   specs: { gpu: 'RTX 4060', refresh: '165 Hz' },
@@ -161,6 +162,7 @@ describe('entity schemas', () => {
 
   it('StationTier rejects negative rates, fractional counts and non-string specs', () => {
     expect(StationTier.safeParse({ ...tier, hourlyRatePaise: -1 }).success).toBe(false);
+    expect(StationTier.safeParse({ ...tier, groupRatesPaise: [-1] }).success).toBe(false);
     expect(StationTier.safeParse({ ...tier, stationCount: 1.5 }).success).toBe(false);
     expect(StationTier.safeParse({ ...tier, specs: { vram: 8 } }).success).toBe(false);
   });

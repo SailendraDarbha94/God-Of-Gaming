@@ -67,6 +67,8 @@ describe('constants', () => {
       tierSortOrderMax: 99,
       hourlyRateMinPaise: 1000,
       hourlyRateMaxPaise: 500000,
+      groupRatesMax: 3,
+      groupRateKinds: ['ps5', 'xbox', 'switch', 'other'],
       specsMaxKeys: 12,
       specValueMax: 60,
       stationLabelMax: 16,

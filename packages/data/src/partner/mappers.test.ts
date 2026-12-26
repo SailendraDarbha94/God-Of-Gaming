@@ -72,6 +72,7 @@ const DOCUMENT = {
       name: 'Standard PC',
       description: 'Everyday competitive PCs on 144 Hz monitors.',
       hourly_rate_paise: 7000,
+      group_rates_paise: [],
       specs: { gpu: 'RTX 4060', refresh_rate: '144 Hz' },
       sort_order: 0,
       stations: [
@@ -153,6 +154,7 @@ describe('toPartnerBooking', () => {
         station_label: 'PS5-01',
       },
     ],
+    player_count: 1,
   };
 
   it('maps an app booking, with the code the player shows', () => {
@@ -168,6 +170,7 @@ describe('toPartnerBooking', () => {
       startsAt: '2027-01-03T09:30:00Z',
       endsAt: '2027-01-03T10:30:00Z',
       seatCount: 1,
+      playerCount: 1,
       hourlyRatePaise: 15000,
       totalPaise: 15000,
       holdExpiresAt: null,
@@ -268,6 +271,7 @@ describe('toPartnerCafe', () => {
           name: 'Standard PC',
           description: 'Everyday competitive PCs on 144 Hz monitors.',
           hourlyRatePaise: 7000,
+          groupRatesPaise: [],
           specs: { gpu: 'RTX 4060', refresh_rate: '144 Hz' },
           sortOrder: 0,
           stations: [

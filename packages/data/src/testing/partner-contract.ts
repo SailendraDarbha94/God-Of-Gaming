@@ -114,6 +114,7 @@ const LEVEL_UP: PartnerCafe = {
       name: 'Standard PC',
       description: 'Everyday competitive PCs on 144 Hz monitors.',
       hourlyRatePaise: 7000,
+      groupRatesPaise: [],
       specs: { gpu: 'RTX 4060', refresh_rate: '144 Hz' },
       sortOrder: 0,
       stations: [
@@ -131,6 +132,7 @@ const LEVEL_UP: PartnerCafe = {
       name: 'PS5',
       description: 'PS5 consoles on 4K TVs.',
       hourlyRatePaise: 13000,
+      groupRatesPaise: [],
       specs: { display: '4K TV' },
       sortOrder: 1,
       stations: [station(372, 1, 'PS5-01'), station(372, 2, 'PS5-02')],
@@ -400,6 +402,7 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
           name: 'VR Bay',
           description: 'Roomscale.',
           hourlyRatePaise: 25000,
+          groupRatesPaise: [],
           specs: { headset: 'Quest 3' },
           sortOrder: 2,
         });
@@ -412,6 +415,7 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
           name: 'VR Bay',
           description: 'Roomscale.',
           hourlyRatePaise: 25000,
+          groupRatesPaise: [],
           specs: { headset: 'Quest 3' },
           sortOrder: 2,
           stations: [
@@ -426,6 +430,7 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
           name: 'VR Room',
           description: null,
           hourlyRatePaise: 26000,
+          groupRatesPaise: [],
           specs: {},
           sortOrder: 3,
         };
@@ -443,6 +448,36 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
         expect(await levelUp()).toEqual(LEVEL_UP);
       });
 
+      it('prices a console by the number of players, and takes the prices off again', async () => {
+        const { listing } = personas.owner.partner;
+        const ps5 = must(LEVEL_UP.tiers.find((tier) => tier.kind === 'ps5'));
+        const { stations: _stations, ...flat } = ps5;
+        const ratesOf = async () =>
+          (await levelUp()).tiers.find((tier) => tier.id === ps5.id)?.groupRatesPaise;
+
+        await listing.saveTier(LEVEL_UP_ID, { ...flat, groupRatesPaise: [20000, 26000, 26000] });
+        expect(await ratesOf()).toEqual([20000, 26000, 26000]);
+        for (const groupRatesPaise of [
+          [12999],
+          [20000, 19999],
+          [500001],
+          [13000, 13000, 13000, 13000],
+        ]) {
+          await refused(
+            listing.saveTier(LEVEL_UP_ID, { ...flat, groupRatesPaise }),
+            'invalid_input',
+          );
+        }
+        await refused(
+          listing.saveTier(LEVEL_UP_ID, { ...flat, kind: 'vr', groupRatesPaise: [20000] }),
+          'invalid_input',
+        );
+        expect(await ratesOf()).toEqual([20000, 26000, 26000]);
+
+        await listing.saveTier(LEVEL_UP_ID, flat);
+        expect(await levelUp()).toEqual(LEVEL_UP);
+      });
+
       it('refuses a second tier or station with the same name', async () => {
         const { listing } = personas.owner.partner;
         await refused(
@@ -452,6 +487,7 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
             name: 'Standard PC',
             description: null,
             hourlyRatePaise: 7000,
+            groupRatesPaise: [],
             specs: {},
             sortOrder: 5,
           }),
@@ -525,6 +561,7 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
             name: 'Standard PC',
             description: null,
             hourlyRatePaise: 1000,
+            groupRatesPaise: [],
             specs: {},
             sortOrder: 0,
           }),
@@ -660,6 +697,7 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
           startsAt: istToInstant(day, 13 * 60),
           durationMinutes: 60,
           seatCount: 2,
+          playerCount: 5,
         });
         return booking.confirm(held.id);
       };
@@ -687,8 +725,9 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
             startsAt: booked.startsAt,
             endsAt: booked.endsAt,
             seatCount: 2,
+            playerCount: 5,
             hourlyRatePaise: 15000,
-            totalPaise: 30000,
+            totalPaise: 64500,
             holdExpiresAt: null,
             createdAt: booked.createdAt,
             acknowledgedAt: null,
@@ -829,6 +868,7 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
           startsAt: istToInstant(day, 13 * 60),
           durationMinutes: 60,
           seatCount: 1,
+          playerCount: null,
         });
       };
 
