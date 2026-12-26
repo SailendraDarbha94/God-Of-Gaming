@@ -41,6 +41,7 @@ export function CafeNav() {
         <Tab href={`/cafes/${cafe.id}/board`} label={copy.board} />
         <Tab href={`/cafes/${cafe.id}/listing`} label={copy.listing} />
         <Tab href={`/cafes/${cafe.id}/stations`} label={copy.stationsTitle} />
+        <Tab href={`/cafes/${cafe.id}/settings`} label={copy.settings} />
         {cafe.role === 'staff' ? null : <Tab href={`/cafes/${cafe.id}/team`} label={copy.team} />}
         <Tab href={`/cafes/${cafe.id}/preview`} label={copy.preview} />
       </ul>

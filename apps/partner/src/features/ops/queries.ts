@@ -13,6 +13,7 @@ import { getRepositories } from '@/lib/repositories';
 
 export const opsKeys = {
   unacknowledged: ['ops', 'unacknowledged'] as const,
+  cafeCancellations: ['ops', 'cafe-cancellations'] as const,
 };
 
 /** Pending until the caller's list has the new cafe, which its own pages look for there. */
@@ -30,6 +31,16 @@ export function useUnacknowledged(): UseQueryResult<PartnerBooking[]> {
     queryKey: opsKeys.unacknowledged,
     queryFn: () =>
       getRepositories().counter.listUnacknowledged(OPERATOR_RULES.unacknowledgedDefaultMinutes),
+    ...POLLING,
+  });
+}
+
+/** What cafes cancelled of what was still to come, at every cafe. */
+export function useCafeCancellations(): UseQueryResult<PartnerBooking[]> {
+  return useQuery({
+    queryKey: opsKeys.cafeCancellations,
+    queryFn: () =>
+      getRepositories().counter.listCafeCancellations(OPERATOR_RULES.cafeCancellationsDefaultHours),
     ...POLLING,
   });
 }

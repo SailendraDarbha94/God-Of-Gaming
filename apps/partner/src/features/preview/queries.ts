@@ -9,6 +9,12 @@ export function useAcceptTerms(cafeId: Uuid) {
   );
 }
 
+export function useSuspendCafe(cafeId: Uuid) {
+  return useCafeWrite(cafeId, ({ listing }, isSuspended: boolean) =>
+    listing.suspendCafe(cafeId, isSuspended),
+  );
+}
+
 export function useSetStatus(cafeId: Uuid) {
   return useCafeWrite(cafeId, ({ listing }, status: CafeStatus) =>
     listing.setStatus(cafeId, status),

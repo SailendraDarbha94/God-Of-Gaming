@@ -1,8 +1,8 @@
 'use client';
 
-import { formatIstDate, formatIstTime, type CafeClosure, type PartnerCafe } from '@gog/domain';
+import type { CafeClosure, PartnerCafe } from '@gog/domain';
 
-import { CAFE_STATUS_LABELS, formatOnOff } from '@/lib/format';
+import { CAFE_STATUS_LABELS, formatOnOff, formatPeriod } from '@/lib/format';
 
 import { CafeScreen } from './CafeScreen';
 import { appBookingsMeaning, copy, ROLE_SENTENCE, STATUS_MEANING } from './copy';
@@ -23,11 +23,10 @@ function StateOf({ label, value, meaning }: { label: string; value: string; mean
 function Closures({ closures }: { closures: CafeClosure[] }) {
   return (
     <ul className="grid gap-2">
-      {closures.map(({ id, startsAt, endsAt, note }) => (
-        <li key={id}>
-          {formatIstDate(startsAt)}, {formatIstTime(startsAt)} – {formatIstDate(endsAt)},{' '}
-          {formatIstTime(endsAt)}
-          {note === null ? null : <span className="text-muted block">{note}</span>}
+      {closures.map((closure) => (
+        <li key={closure.id}>
+          {formatPeriod(closure)}
+          {closure.note === null ? null : <span className="text-muted block">{closure.note}</span>}
         </li>
       ))}
     </ul>

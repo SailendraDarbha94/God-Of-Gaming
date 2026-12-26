@@ -1,11 +1,13 @@
 'use client';
 
-import { validateHours, type HHMM, type PartnerCafe } from '@gog/domain';
+import { isOpenDuring, validateHours, type HHMM, type PartnerCafe } from '@gog/domain';
 import { useState } from 'react';
 
 import { Checkbox } from '@/components/form/fields';
 import { SaveRow } from '@/components/form/SaveRow';
 import { useDraft } from '@/components/form/useForm';
+import { BookingsInTheWay } from '@/features/board/BookingsInTheWay';
+import { isConflict } from '@/lib/errors';
 import { saveErrorMessage } from '@/lib/save-error';
 
 import { copy, timeFieldName } from './copy';
@@ -111,53 +113,62 @@ export function HoursForm({ cafe }: { cafe: PartnerCafe }) {
   // Every choice on offer is allowed, except keeping a time that was off the grid to begin with.
   const [offGrid, setOffGrid] = useState<string | null>(null);
   const { week } = draft;
+  const refused = isConflict(save.error) ? save.variables : undefined;
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (save.isPending) {
-          return;
-        }
-        const hours = validateHours(toHours(week));
-        setOffGrid(hours.ok ? null : copy.hoursOffGrid);
-        if (hours.ok) {
-          save.mutate(hours.value, {
-            onSuccess: () => {
-              release(draft);
-            },
-          });
-        }
-      }}
-    >
-      <p className="text-muted text-sm">{copy.hoursLead}</p>
-      <ul className="divide-border mt-2 divide-y">
-        {week.map((day) => (
-          <DayRow
-            key={day.weekday}
-            day={day}
-            onChange={(change) => {
-              edit({
-                week: week.map((other) =>
-                  other.weekday === day.weekday ? { ...other, ...change } : other,
-                ),
-              });
-            }}
-            onCopy={() => {
-              edit({ week: copyToAllDays(week, day) });
-            }}
-          />
-        ))}
-      </ul>
-      <SaveRow
-        isPending={save.isPending}
-        isEdited={isEdited}
-        isSaved={save.isSuccess}
-        error={
-          offGrid ??
-          (save.isError ? saveErrorMessage(save.error, { conflict: copy.hoursConflict }) : null)
-        }
-      />
-    </form>
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (save.isPending) {
+            return;
+          }
+          const hours = validateHours(toHours(week));
+          setOffGrid(hours.ok ? null : copy.hoursOffGrid);
+          if (hours.ok) {
+            save.mutate(hours.value, {
+              onSuccess: () => {
+                release(draft);
+              },
+            });
+          }
+        }}
+      >
+        <p className="text-muted text-sm">{copy.hoursLead}</p>
+        <ul className="divide-border mt-2 divide-y">
+          {week.map((day) => (
+            <DayRow
+              key={day.weekday}
+              day={day}
+              onChange={(change) => {
+                edit({
+                  week: week.map((other) =>
+                    other.weekday === day.weekday ? { ...other, ...change } : other,
+                  ),
+                });
+              }}
+              onCopy={() => {
+                edit({ week: copyToAllDays(week, day) });
+              }}
+            />
+          ))}
+        </ul>
+        <SaveRow
+          isPending={save.isPending}
+          isEdited={isEdited}
+          isSaved={save.isSuccess}
+          error={
+            offGrid ?? (save.isError && refused === undefined ? saveErrorMessage(save.error) : null)
+          }
+        />
+      </form>
+      {refused === undefined ? null : (
+        <BookingsInTheWay
+          cafe={cafe}
+          refusal={copy.hoursConflict}
+          isInTheWay={({ startsAt, endsAt }) => !isOpenDuring(refused, startsAt, endsAt)}
+        />
+      )}
+    </>
   );
 }

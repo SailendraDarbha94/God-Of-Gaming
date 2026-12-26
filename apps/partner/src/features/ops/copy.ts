@@ -35,12 +35,18 @@ export const copy = {
     'Every look at a player’s number is recorded: who looked, when and for which booking. Show it to reach them about this one?',
   showNumberConfirm: 'Show the number',
   noNumber: 'This player has no phone number any more.',
+  cancellations: 'Cancelled by the cafe',
+  cancellationsLead: `App bookings that a cafe cancelled in the last ${OPERATOR_RULES.cafeCancellationsDefaultHours} hours and that were still to come. Tell the player before they travel.`,
+  noCancellations: 'No cafe has cancelled one.',
   numberTooLate: 'This booking is over, so its player’s number is no longer shown.',
 } as const;
 
-/** "12 minutes ago", then in whole hours. */
+/** "just now", "12 minutes ago", then in whole hours. */
 export function formatAge(since: IsoInstant, now: IsoInstant): string {
   const minutes = Math.max(0, minutesBetween(since, now));
+  if (minutes === 0) {
+    return 'just now';
+  }
   return minutes < 60
     ? `${formatCount(minutes, 'minute')} ago`
     : `${formatCount(Math.floor(minutes / 60), 'hour')} ago`;
@@ -49,6 +55,16 @@ export function formatAge(since: IsoInstant, now: IsoInstant): string {
 /** "PS5 Lounge, Sat 7:00 pm, 1 seat, code 9000A1. Booked 12 minutes ago." */
 export function waitingMessage(booking: PartnerBooking, now: IsoInstant): string {
   return `${describeBooking(booking, now)}. Booked ${formatAge(booking.createdAt, now)}.`;
+}
+
+/** "PS5 Lounge, Sat 7:00 pm, 1 seat, code 9000A1. Cancelled 12 minutes ago." */
+export function cancellationMessage(booking: PartnerBooking, now: IsoInstant): string {
+  const since = booking.closedAt ?? booking.createdAt;
+  return `${describeBooking(booking, now)}. Cancelled ${formatAge(since, now)}.`;
+}
+
+export function reasonMessage({ cancelReason }: PartnerBooking): string {
+  return `The cafe's reason: “${cancelReason ?? ''}”`;
 }
 
 export function attentionTitle(count: number): string {
