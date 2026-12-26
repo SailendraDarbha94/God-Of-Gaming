@@ -10,6 +10,7 @@ import {
   type PartnerCafe,
   type PartnerTier,
   type Station,
+  type Uuid,
 } from '@gog/domain';
 
 /** A booking or block on one station, with that station's own times. */
@@ -27,6 +28,8 @@ export interface FloorStation {
   state: StationState;
   /** What starts on it next, if that is still today. */
   next: Occupancy | null;
+  /** When the next one starts, today or not; `null` when nothing on the board follows. */
+  freeUntil: IsoInstant | null;
 }
 
 export interface FloorTier {
@@ -40,7 +43,7 @@ export interface BoardDay {
 }
 
 /** Whether it keeps its stations: a cancelled or finished booking, or a hold that ran out, does not. */
-function isTakingUp(booking: PartnerBooking, now: IsoInstant): boolean {
+export function isTakingUp(booking: PartnerBooking, now: IsoInstant): boolean {
   const status = effectiveStatus(booking, now);
   return status === 'held' || status === 'confirmed';
 }
@@ -76,9 +79,30 @@ export function floorOf(
             ? { kind: 'free' }
             : { kind: 'in_use', by: current },
         next: next !== undefined && openingDayOf(hours, next.startsAt) === today ? next : null,
+        freeUntil: next?.startsAt ?? null,
       };
     }),
   }));
+}
+
+/** Whether the board has something on a station at any moment of `[startsAt, endsAt)`. */
+export function isTakenDuring(
+  bookings: readonly PartnerBooking[],
+  stationId: Uuid,
+  { startsAt, endsAt }: { startsAt: IsoInstant; endsAt: IsoInstant },
+  now: IsoInstant,
+): boolean {
+  return bookings.some(
+    (booking) =>
+      isTakingUp(booking, now) &&
+      booking.seats.some(
+        (seat) =>
+          seat.stationId === stationId &&
+          seat.releasedAt === null &&
+          Date.parse(seat.startsAt) < Date.parse(endsAt) &&
+          Date.parse(seat.endsAt) > Date.parse(startsAt),
+      ),
+  );
 }
 
 /**

@@ -22,6 +22,12 @@ export function useUpdateStation(cafeId: Uuid, stationId: Uuid) {
   );
 }
 
+export function useSetStationActive(cafeId: Uuid, stationId: Uuid) {
+  return useCafeWrite(cafeId, ({ listing }, isActive: boolean) =>
+    listing.setStationActive(stationId, isActive),
+  );
+}
+
 export function useDeleteStation(cafeId: Uuid, stationId: Uuid) {
   return useCafeWrite(cafeId, ({ listing }) => listing.deleteStation(stationId));
 }

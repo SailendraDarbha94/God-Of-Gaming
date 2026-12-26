@@ -1,6 +1,6 @@
 'use client';
 
-import { validateStation, type Station, type Uuid } from '@gog/domain';
+import { validateStation, type PartnerCafe, type Station } from '@gog/domain';
 import { useState } from 'react';
 
 import { ConfirmButton } from '@/components/ConfirmButton';
@@ -13,15 +13,16 @@ import { saveErrorMessage } from '@/lib/save-error';
 
 import { copy, deleteStationQuestion } from './copy';
 import { useDeleteStation, useUpdateStation } from './queries';
+import { ServiceSwitch } from './ServiceSwitch';
 
 interface Props {
-  cafeId: Uuid;
+  cafe: PartnerCafe;
   station: Station;
 }
 
-function RenameForm({ cafeId, station, onDone }: Props & { onDone: () => void }) {
+function RenameForm({ cafe, station, onDone }: Props & { onDone: () => void }) {
   const { draft, isEdited, edit } = useDraft({ label: station.label });
-  const save = useUpdateStation(cafeId, station.id);
+  const save = useUpdateStation(cafe.id, station.id);
   const form = useForm(validateStation({ ...draft, isAppBookable: station.isAppBookable }), {
     isPending: save.isPending,
     onValid: (input) => {
@@ -59,15 +60,15 @@ function RenameForm({ cafeId, station, onDone }: Props & { onDone: () => void })
 }
 
 /** One station. The pledge to the app saves as it is ticked; the label has its own small form. */
-export function StationRow({ cafeId, station }: Props) {
+export function StationRow({ cafe, station }: Props) {
   const { isOpen, open, close, openerRef, contentRef } = useInPlace();
   // What was just ticked, until the cafe says the same.
   const [ticked, setTicked] = useState<boolean | null>(null);
   if (ticked === station.isAppBookable) {
     setTicked(null);
   }
-  const pledge = useUpdateStation(cafeId, station.id);
-  const remove = useDeleteStation(cafeId, station.id);
+  const pledge = useUpdateStation(cafe.id, station.id);
+  const remove = useDeleteStation(cafe.id, station.id);
   const error = pledge.isError
     ? saveErrorMessage(pledge.error)
     : remove.isError
@@ -78,7 +79,7 @@ export function StationRow({ cafeId, station }: Props) {
     return (
       <li className="py-3">
         <div ref={contentRef}>
-          <RenameForm cafeId={cafeId} station={station} onDone={close} />
+          <RenameForm cafe={cafe} station={station} onDone={close} />
         </div>
       </li>
     );
@@ -87,7 +88,6 @@ export function StationRow({ cafeId, station }: Props) {
     <li className="py-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <span className="min-w-20 font-semibold">{station.label}</span>
-        {station.isActive ? null : <span className="text-muted text-sm">{copy.outOfService}</span>}
         <Checkbox
           label={
             <>
@@ -109,6 +109,7 @@ export function StationRow({ cafeId, station }: Props) {
             );
           }}
         />
+        <ServiceSwitch cafe={cafe} station={station} />
         <div className="ml-auto flex flex-wrap gap-2">
           <button
             ref={openerRef}

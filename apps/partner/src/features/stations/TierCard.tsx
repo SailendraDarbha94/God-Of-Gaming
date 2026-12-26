@@ -4,8 +4,8 @@ import {
   formatRateCard,
   formatTierRate,
   STATION_KIND_LABELS,
+  type PartnerCafe,
   type PartnerTier,
-  type Uuid,
 } from '@gog/domain';
 
 import { ConfirmButton } from '@/components/ConfirmButton';
@@ -16,6 +16,7 @@ import { saveErrorMessage } from '@/lib/save-error';
 import { AddStations } from './AddStations';
 import { copy, deleteTierQuestion } from './copy';
 import { useDeleteTier } from './queries';
+import { ServiceSwitch } from './ServiceSwitch';
 import { StationRow } from './StationRow';
 import { TierForm } from './TierForm';
 
@@ -33,23 +34,30 @@ function TierFacts({ tier }: { tier: PartnerTier }) {
   );
 }
 
-/** A tier and its stations to read only, for staff. */
-export function TierSummaryCard({ tier }: { tier: PartnerTier }) {
+interface Props {
+  cafe: PartnerCafe;
+  tier: PartnerTier;
+}
+
+/** A tier for staff, who may only take its stations out of service. */
+export function TierSummaryCard({ cafe, tier }: Props) {
   return (
     <section className="panel">
       <h2 className="panel-title">{tier.name}</h2>
       <TierFacts tier={tier} />
       <ul className="divide-border mt-3 divide-y text-sm">
         {tier.stations.map((station) => (
-          <li key={station.id} className="flex justify-between gap-4 py-2">
-            <span className="font-semibold">{station.label}</span>
-            <span className="text-muted">
-              {station.isActive
-                ? station.isAppBookable
-                  ? copy.forApp
-                  : copy.counterOnly
-                : copy.outOfService}
+          <li
+            key={station.id}
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+          >
+            <span>
+              <span className="font-semibold">{station.label}</span>{' '}
+              <span className="text-muted">
+                {station.isAppBookable ? copy.forApp : copy.counterOnly}
+              </span>
             </span>
+            <ServiceSwitch cafe={cafe} station={station} />
           </li>
         ))}
       </ul>
@@ -57,22 +65,16 @@ export function TierSummaryCard({ tier }: { tier: PartnerTier }) {
   );
 }
 
-interface Props {
-  cafeId: Uuid;
-  tier: PartnerTier;
-  tiers: readonly PartnerTier[];
-}
-
-export function TierCard({ cafeId, tier, tiers }: Props) {
+export function TierCard({ cafe, tier }: Props) {
   const { isOpen, open, close, openerRef, contentRef } = useInPlace();
-  const remove = useDeleteTier(cafeId);
+  const remove = useDeleteTier(cafe.id);
 
   return (
     <section className="panel">
       <h2 className="panel-title">{tier.name}</h2>
       {isOpen ? (
         <div ref={contentRef} className="mt-4">
-          <TierForm cafeId={cafeId} tier={tier} tiers={tiers} onDone={close} />
+          <TierForm cafeId={cafe.id} tier={tier} tiers={cafe.tiers} onDone={close} />
         </div>
       ) : (
         <>
@@ -106,12 +108,12 @@ export function TierCard({ cafeId, tier, tiers }: Props) {
       {tier.stations.length === 0 ? null : (
         <ul className="divide-border border-border mt-4 divide-y border-t">
           {tier.stations.map((station) => (
-            <StationRow key={station.id} cafeId={cafeId} station={station} />
+            <StationRow key={station.id} cafe={cafe} station={station} />
           ))}
         </ul>
       )}
       <div className="border-border mt-2 border-t pt-4">
-        <AddStations cafeId={cafeId} tier={tier} />
+        <AddStations cafeId={cafe.id} tier={tier} />
       </div>
     </section>
   );

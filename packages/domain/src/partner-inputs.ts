@@ -374,7 +374,7 @@ export function validateCafeCancellation(
   return resultOf(
     { reason },
     reason === null && source === 'app'
-      ? [{ path: 'reason', code: 'missing', message: 'Give a reason, the player reads it' }]
+      ? [{ path: 'reason', code: 'missing', message: 'Say why it is cancelled' }]
       : staffTextIssues('reason', reason, { min, max }),
   );
 }

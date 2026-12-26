@@ -1,6 +1,11 @@
 'use client';
 
-import type { HTMLAttributes, HTMLInputAutoCompleteAttribute, ReactNode } from 'react';
+import {
+  useId,
+  type HTMLAttributes,
+  type HTMLInputAutoCompleteAttribute,
+  type ReactNode,
+} from 'react';
 
 import { copy } from './copy';
 import { useField } from './Form';
@@ -68,7 +73,7 @@ interface TextProps extends FieldProps {
   onChange: (value: string) => void;
   /** Lines of a longer text; one line without it. */
   rows?: number;
-  type?: 'text' | 'tel' | 'url';
+  type?: 'text' | 'tel' | 'url' | 'date' | 'datetime-local';
   inputMode?: HTMLAttributes<HTMLInputElement>['inputMode'];
   autoComplete?: HTMLInputAutoCompleteAttribute;
 }
@@ -178,5 +183,66 @@ export function Checkbox({
       />
       <span>{label}</span>
     </label>
+  );
+}
+
+/** Tick boxes that answer one question together, with what is wrong with the answer. */
+export function CheckboxGroup({
+  path,
+  label,
+  children,
+}: Pick<FieldProps, 'path' | 'label'> & { children: ReactNode }) {
+  const { id, error } = useField(path);
+  const errorId = `${id}-error`;
+  return (
+    // The summary at the top of the form leads here, so it has to take the focus.
+    <fieldset
+      id={id}
+      tabIndex={-1}
+      aria-describedby={error === undefined ? undefined : errorId}
+      className="min-w-0"
+    >
+      <legend className="text-sm font-semibold">{label}</legend>
+      {children}
+      {error === undefined ? null : (
+        <p id={errorId} className="text-danger mt-2 text-sm">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/** One of a few answers, all in sight. It has no path: any of them is allowed. */
+export function ChoiceField<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: Pick<SelectProps<T>, 'label' | 'value' | 'options' | 'onChange'>) {
+  const name = useId();
+  return (
+    <fieldset className="min-w-0">
+      <legend className="text-sm font-semibold">{label}</legend>
+      <div className="mt-1 flex flex-wrap gap-x-6">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+          >
+            <input
+              type="radio"
+              name={name}
+              checked={option.value === value}
+              onChange={() => {
+                onChange(option.value);
+              }}
+              className="accent-accent size-5 shrink-0"
+            />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

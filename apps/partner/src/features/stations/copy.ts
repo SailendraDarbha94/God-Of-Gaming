@@ -6,7 +6,8 @@ const { hourlyRateMinPaise, hourlyRateMaxPaise } = LISTING_RULES;
 export const copy = {
   title: 'Stations',
   lead: 'A tier is a group of stations that are alike and cost the same, such as “Standard PC”. Players choose a tier, not a station.',
-  readOnly: 'Staff can read this. Ask an owner to change it.',
+  readOnly:
+    'Staff can take a station out of service, or put it back. Ask an owner to change the rest.',
   noTiers: 'No tiers yet. Add one, then its stations.',
   newTier: 'New tier',
   addTier: 'Add a tier',
@@ -50,6 +51,11 @@ export const copy = {
 /** "2 players", over the first of the prices for more players. */
 export function groupRateLabel(index: number): string {
   return formatCount(index + 2, 'player');
+}
+
+/** Why a station stays in service. */
+export function stationInTheWay(label: string): string {
+  return `App bookings are on ${label}, so it stays in service. Cancel them, or wait until they are over.`;
 }
 
 export function stationsAdded(count: number): string {
