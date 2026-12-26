@@ -1,6 +1,6 @@
 -- 001: the schema exists as docs/spec/03-database.md describes it.
 begin;
-select plan(207);
+select plan(215);
 
 -- Enums
 select has_enum('public', 'station_kind', 'enum station_kind exists');
@@ -92,7 +92,7 @@ select has_trigger('auth', 'users', 'on_auth_user_created', 'on_auth_user_create
 -- and a password set before the phone was confirmed is cleared by another (ADR 0018)
 select has_trigger('auth', 'users', 'on_auth_phone_confirmed', 'on_auth_phone_confirmed trigger exists');
 
--- Function privileges, the whole matrix (109): Supabase grants every new public function to anon
+-- Function privileges, the whole matrix (127): Supabase grants every new public function to anon
 -- and authenticated by default, so a migration that forgets the revoke would otherwise pass CI.
 select ok(
   has_function_privilege(r, f, 'execute') = expected,
@@ -214,6 +214,14 @@ from (values
   ('authenticated', 'public.mark_no_show(uuid)', true),
   ('anon',          'public.move_booking_seat(uuid, uuid, uuid)', false),
   ('authenticated', 'public.move_booking_seat(uuid, uuid, uuid)', true),
+  ('anon',          'public.can_write_cafe_image(text)', false),
+  ('authenticated', 'public.can_write_cafe_image(text)', true),
+  ('anon',          'public.add_cafe_image(uuid, text, text)', false),
+  ('authenticated', 'public.add_cafe_image(uuid, text, text)', true),
+  ('anon',          'public.remove_cafe_image(uuid)', false),
+  ('authenticated', 'public.remove_cafe_image(uuid)', true),
+  ('anon',          'public.reorder_cafe_images(uuid, uuid[])', false),
+  ('authenticated', 'public.reorder_cafe_images(uuid, uuid[])', true),
   ('anon',          'public.settle_finished_bookings()', false),
   ('authenticated', 'public.settle_finished_bookings()', false),
   ('anon',          'public.delete_my_account()', false),
@@ -293,8 +301,10 @@ select is(
     'accept_partner_terms(uuid,text)',
     'acknowledge_bookings(uuid,uuid[])',
     'add_cafe_closure(uuid,timestamp with time zone,timestamp with time zone,text)',
+    'add_cafe_image(uuid,text,text)',
     'add_stations(uuid,text[])',
     'cafe_cancel_booking(uuid,text)',
+    'can_write_cafe_image(text)',
     'cancel_booking(uuid)',
     'check_in_booking(uuid)',
     'complete_booking(uuid)',
@@ -323,7 +333,9 @@ select is(
     'partner_cafe_members(uuid)',
     'partner_cafes()',
     'remove_cafe_closure(uuid)',
+    'remove_cafe_image(uuid)',
     'remove_cafe_member(uuid,uuid)',
+    'reorder_cafe_images(uuid,uuid[])',
     'revoke_cafe_invite(uuid)',
     'save_station_tier(uuid,station_kind,text,integer,integer[],jsonb,smallint,uuid,text)',
     'set_app_booking_rules(uuid,integer,integer)',
