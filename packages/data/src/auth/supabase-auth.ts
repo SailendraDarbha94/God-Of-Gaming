@@ -3,6 +3,7 @@ import type { DataClient } from '../client';
 import { instantFromEpochMs } from '../columns';
 import { DataError, type DataErrorCode } from '../errors';
 import { parseOrThrow } from '../parse';
+import { partnerFailure } from '../partner/errors';
 import { AuthSession, type AuthGateway, type AuthStateListener } from './gateway';
 
 /** GoTrue's session to ours: the user id, the digits-only phone and the token expiry. */
@@ -68,6 +69,19 @@ export class SupabaseAuthGateway implements AuthGateway {
     if (error !== null) {
       throw authFailure('signOut', error);
     }
+  }
+
+  /**
+   * One account serves both apps, so the only owner of a cafe is refused as the partner functions refuse
+   * it. The account's sessions went with it: supabase-js drops the one on this device whatever GoTrue
+   * answers, and its answer, that there is no such user, is no failure of the deletion.
+   */
+  async deleteAccount(): Promise<void> {
+    const { error } = await this.client.rpc('delete_my_account');
+    if (error !== null) {
+      throw partnerFailure('delete_my_account', error);
+    }
+    await this.client.auth.signOut({ scope: 'local' });
   }
 
   async getSession(): Promise<AuthSession | null> {

@@ -26,6 +26,14 @@ export interface AuthGateway {
   verifyOtp(phone: string, token: string): Promise<AuthSession>;
   /** Ends the session on this device; the account's other sessions go on. */
   signOut(): Promise<void>;
+  /**
+   * Deletes the account for good (`delete_my_account`, spec 03) and ends the session on this device: it
+   * cancels bookings that have not started, leaves the others with the cafes without a player, and ends
+   * every cafe membership. Refused with `PartnerError` `last_owner` for the only owner of a cafe, and
+   * `auth_required` without a session; the account is then unchanged. Safe to call again after a
+   * `DataError` `transport`, which does not say whether the request arrived.
+   */
+  deleteAccount(): Promise<void>;
   getSession(): Promise<AuthSession | null>;
   /** Calls back on every change; returns the unsubscribe function. */
   onAuthStateChange(listener: AuthStateListener): () => void;

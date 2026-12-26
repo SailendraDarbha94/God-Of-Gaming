@@ -1,6 +1,6 @@
 -- 001: the schema exists as docs/spec/03-database.md describes it.
 begin;
-select plan(197);
+select plan(199);
 
 -- Enums
 select has_enum('public', 'station_kind', 'enum station_kind exists');
@@ -207,7 +207,9 @@ from (values
   ('anon',          'public.cafe_cancel_booking(uuid, text)', false),
   ('authenticated', 'public.cafe_cancel_booking(uuid, text)', true),
   ('anon',          'public.operator_cafe_cancellations(integer)', false),
-  ('authenticated', 'public.operator_cafe_cancellations(integer)', true)
+  ('authenticated', 'public.operator_cafe_cancellations(integer)', true),
+  ('anon',          'public.delete_my_account()', false),
+  ('authenticated', 'public.delete_my_account()', true)
 ) as t(r, f, expected);
 
 -- Table privileges (4): clients write booking rows only through the functions, and RLS never
@@ -290,6 +292,7 @@ select is(
     'confirm_booking(uuid)',
     'create_booking(uuid,uuid,timestamp with time zone,integer,integer,integer)',
     'create_counter_block(uuid,uuid,integer,booking_block_kind,uuid[],integer,timestamp with time zone,text)',
+    'delete_my_account()',
     'delete_station(uuid)',
     'delete_station_tier(uuid)',
     'extend_counter_block(uuid,integer)',

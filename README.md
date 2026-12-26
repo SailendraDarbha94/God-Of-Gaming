@@ -114,7 +114,7 @@ CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `
 
 ## Status
 
-Iteration 1 (foundations): see `docs/spec/01-product-scope.md` for what is in and out. Iteration 2, the partner dashboard, is planned in `docs/spec/iteration-2/` and being built milestone by milestone: M0 (foundations), M1 (sign in and see my cafes), M2 (list, staff and publish a cafe), M3 (the counter board) and M4 (walk-ins, closures and the app-bookings switch) are built. Nothing here is deployed yet. The sample cafes are fictional.
+Iteration 1 (foundations): see `docs/spec/01-product-scope.md` for what is in and out. Iteration 2, the partner dashboard, is planned in `docs/spec/iteration-2/` and being built milestone by milestone: M0 (foundations), M1 (sign in and see my cafes), M2 (list, staff and publish a cafe), M3 (the counter board), M4 (walk-ins, closures and the app-bookings switch) and M7 (deleting an account) are built. Nothing here is deployed yet. The sample cafes are fictional.
 
 ## Open decisions for the founder
 

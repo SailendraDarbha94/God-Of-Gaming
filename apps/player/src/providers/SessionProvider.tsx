@@ -23,6 +23,8 @@ export interface SessionContextValue {
   /** True until the persisted session has been read once; the splash screen waits for this. */
   isRestoring: boolean;
   signOut: () => Promise<void>;
+  /** Deletes the account for good and signs out; `AuthGateway.deleteAccount` says what is refused. */
+  deleteAccount: () => Promise<void>;
   /**
    * Resolves with the session, opening the sign-in sheet first when there is none. Resolves with
    * `null` when the sheet is dismissed without signing in, so callers can simply stop.
@@ -119,6 +121,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await refresh();
   }, [refresh]);
 
+  const deleteAccount = useCallback(async () => {
+    await auth.deleteAccount();
+    await refresh();
+  }, [refresh]);
+
   const requireSession = useCallback(() => {
     if (current.current !== null) {
       return Promise.resolve(current.current);
@@ -143,11 +150,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       session,
       isRestoring,
       signOut,
+      deleteAccount,
       requireSession,
       refreshSession: refresh,
       settleSignIn,
     }),
-    [session, isRestoring, signOut, requireSession, refresh, settleSignIn],
+    [session, isRestoring, signOut, deleteAccount, requireSession, refresh, settleSignIn],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

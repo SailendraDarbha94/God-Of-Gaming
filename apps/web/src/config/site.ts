@@ -14,15 +14,19 @@ interface SiteConfig {
   city: { name: string; synonym: string };
   /** Custom URL scheme of the player app (`gog://cafe/<slug>`), the fallback for Universal Links. */
   appScheme: string;
-  /** E.164 WhatsApp number for cafe owners, e.g. `+919876543210`. `null` hides the WhatsApp links. */
+  /**
+   * E.164 WhatsApp number for cafe owners, and for players who want their account deleted without the
+   * app. `null` hides the WhatsApp links.
+   */
   whatsapp: string | null;
-  /** Contact email for cafe owners. `null` hides the email links. */
+  /** Contact email for the same people, and for questions about privacy. `null` hides the email links. */
   email: string | null;
   social: SocialLink[];
   defaultCitySlug: string;
 }
 
-// Fill `whatsapp`, `email` and `social` before launch; the pages render without them until then.
+// Fill `whatsapp`, `email` and `social` before launch; the pages render without them until then. Google
+// Play needs `whatsapp` or `email` on the account deletion page (iteration 2, 07-launch.md, L5).
 export const site: SiteConfig = {
   name: 'God of Gaming',
   tagline: 'Gaming cafes in Bengaluru, booked for your whole squad',
