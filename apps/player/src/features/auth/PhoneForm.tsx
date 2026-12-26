@@ -1,11 +1,14 @@
 import { INDIA_DIAL_CODE, normaliseIndianMobileInput, toIndianMobileE164 } from '@gog/domain';
+import * as Linking from 'expo-linking';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import { Text } from '../../components/Text';
+import { siteUrls } from '../../lib/site';
 import { colors, radii, spacing, touchTarget, typeScale } from '../../lib/theme';
+import { SIGN_IN_CONSENT } from './copy';
 
 export interface PhoneFormProps {
   pending: boolean;
@@ -36,7 +39,7 @@ export function PhoneForm({ pending, error, onSubmit }: PhoneFormProps) {
   return (
     <View style={styles.root}>
       <Text variant="heading">Your mobile number</Text>
-      <Text tone="muted">We send a one-time code by SMS. No password, nothing else stored.</Text>
+      <Text tone="muted">We send a one-time code by SMS. No password.</Text>
       <View style={styles.field}>
         <Text variant="subheading" tone="muted">
           {INDIA_DIAL_CODE}
@@ -63,7 +66,30 @@ export function PhoneForm({ pending, error, onSubmit }: PhoneFormProps) {
       {invalid ? <Notice tone="error" message="Enter a 10-digit Indian mobile number." /> : null}
       {error === null ? null : <Notice tone="error" message={error} />}
       <Button label="Send code" onPress={submit} loading={pending} block />
+      <Text variant="caption" tone="muted">
+        {SIGN_IN_CONSENT.before}
+        <PageLink url={siteUrls.privacy}>{SIGN_IN_CONSENT.privacy}</PageLink>
+        {SIGN_IN_CONSENT.between}
+        <PageLink url={siteUrls.terms}>{SIGN_IN_CONSENT.terms}</PageLink>
+        {SIGN_IN_CONSENT.after}
+      </Text>
     </View>
+  );
+}
+
+/** A page of the website, linked from the middle of a sentence. */
+function PageLink({ url, children }: { url: string; children: string }) {
+  return (
+    <Text
+      variant="caption"
+      tone="accent"
+      accessibilityRole="link"
+      onPress={() => {
+        void Linking.openURL(url);
+      }}
+    >
+      {children}
+    </Text>
   );
 }
 
