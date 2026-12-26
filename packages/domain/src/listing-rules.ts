@@ -9,14 +9,50 @@ export type PublishRequirement =
 export function publishChecklist(
   cafe: Pick<PartnerCafe, 'terms' | 'hours' | 'tiers' | 'area' | 'suspendedAt'>,
 ): PublishRequirement[] {
-  const met: [PublishRequirement, boolean][] = [
+  return unmet([
     ['owner_terms', cafe.terms !== null],
     ['hours', cafe.hours.length > 0],
     ['stations', cafe.tiers.some((tier) => tier.stations.some((station) => station.isActive))],
     ['live_city', cafe.area.cityIsLive],
     ['not_suspended', cafe.suspendedAt === null],
-  ];
-  return met.filter(([, isMet]) => !isMet).map(([requirement]) => requirement);
+  ]);
+}
+
+/** What `set_app_bookings` can find missing when it switches them on, by the same names. */
+export type AppBookingsRequirement = 'listed' | 'pledged_station' | 'not_suspended' | 'approved';
+
+/**
+ * What still keeps the caller from switching this cafe's app bookings on. An operator needs no approval,
+ * so that they can be on for the test booking the approval waits for (ADR 0016).
+ */
+export function appBookingsChecklist(
+  cafe: Pick<PartnerCafe, 'status' | 'tiers' | 'suspendedAt' | 'appBookingsApprovedAt' | 'role'>,
+): AppBookingsRequirement[] {
+  return unmet([
+    ['listed', cafe.status === 'live'],
+    [
+      'pledged_station',
+      cafe.tiers.some((tier) =>
+        tier.stations.some((station) => station.isActive && station.isAppBookable),
+      ),
+    ],
+    ['not_suspended', cafe.suspendedAt === null],
+    ['approved', cafe.role === 'operator' || cafe.appBookingsApprovedAt !== null],
+  ]);
+}
+
+/** What `operator_approve_app_bookings` can find missing. */
+export type ApprovalRequirement = 'counter_test';
+
+/** Approval waits for an app booking that was checked in at the counter and completed. */
+export function approvalChecklist(
+  cafe: Pick<PartnerCafe, 'counterTestedAt'>,
+): ApprovalRequirement[] {
+  return unmet([['counter_test', cafe.counterTestedAt !== null]]);
+}
+
+function unmet<T>(requirements: [T, boolean][]): T[] {
+  return requirements.filter(([, isMet]) => !isMet).map(([requirement]) => requirement);
 }
 
 /**

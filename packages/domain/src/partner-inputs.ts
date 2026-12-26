@@ -1,12 +1,13 @@
 import { z } from 'zod';
-import { LISTING_RULES } from './constants';
+import { CAFE_BOOKING_RULES, COUNTER_RULES, LISTING_RULES } from './constants';
 import { OpeningHours } from './entities';
-import { CafeMemberRole, StationKind } from './enums';
+import { BlockKind, CafeMemberRole, StationKind, type BookingSource } from './enums';
 import { formatPaise } from './money';
+import { containsPhoneNumber } from './phone';
 import { takesGroupRates } from './pricing';
 import { err, ok, type Result } from './result';
-import { Slug, Uuid } from './scalars';
-import { parseHHMM } from './time';
+import { IsoInstant, Slug, Uuid } from './scalars';
+import { addMinutes, parseHHMM } from './time';
 
 /**
  * What a cafe's people send, and the rules the partner functions of spec 03 hold it to. A form runs
@@ -23,7 +24,10 @@ export type FieldIssueCode =
   | 'out_of_range'
   | 'invalid_format'
   | 'duplicate'
-  | 'not_on_grid';
+  | 'not_on_grid'
+  | 'contains_phone_number'
+  | 'in_the_past'
+  | 'too_far_ahead';
 
 export interface FieldIssue {
   /** Dotted field path, such as `name` or `specs.gpu`. */
@@ -35,6 +39,9 @@ export interface FieldIssue {
 
 /** A number from a form; `NaN` is a field left empty, which the rules report as `missing`. */
 const FormNumber = z.union([z.number(), z.nan()]);
+
+/** An instant from a form; an empty text is a time not chosen yet, reported as `missing` too. */
+const FormInstant = z.union([IsoInstant, z.literal('')]);
 
 export const NewCafeInput = z.object({
   slug: z.string(),
@@ -85,11 +92,46 @@ export const InviteInput = z.object({
 });
 export type InviteInput = z.infer<typeof InviteInput>;
 
+export const AppBookingRulesInput = z.object({
+  noticeMinutes: FormNumber,
+  noShowGraceMinutes: FormNumber,
+});
+export type AppBookingRulesInput = z.infer<typeof AppBookingRulesInput>;
+
+export const ClosureInput = z.object({
+  cafeId: Uuid,
+  startsAt: FormInstant,
+  endsAt: FormInstant,
+  /** For the cafe's own people. */
+  note: z.string().nullable(),
+});
+export type ClosureInput = z.infer<typeof ClosureInput>;
+
+export const CounterBlockInput = z.object({
+  cafeId: Uuid,
+  tierId: Uuid,
+  /** Either these stations, or null and `seatCount` for the database to pick. */
+  stationIds: z.array(Uuid).nullable(),
+  seatCount: FormNumber.nullable(),
+  /** Null for the current minute. */
+  startsAt: FormInstant.nullable(),
+  durationMinutes: FormNumber,
+  kind: BlockKind,
+  /** For the cafe's own people: never a name or a number (ADR 0017). */
+  note: z.string().nullable(),
+});
+export type CounterBlockInput = z.infer<typeof CounterBlockInput>;
+
+export const CafeCancellationInput = z.object({ reason: z.string().nullable() });
+export type CafeCancellationInput = z.infer<typeof CafeCancellationInput>;
+
 const E164 = /^\+[1-9]\d{6,14}$/;
 const INDIAN_MOBILE_E164 = /^\+91[6-9]\d{9}$/;
 const SPEC_KEY = /^[a-z][a-z0-9_]{0,31}$/;
 const STATION_LABEL = /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/;
 const GRID_MINUTES = 30;
+const MINUTES_PER_HOUR = 60;
+const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
 
 /** `operator_create_cafe` */
 export function validateNewCafe(input: unknown): Result<NewCafeInput, FieldIssue[]> {
@@ -252,6 +294,91 @@ export function validateHours(input: unknown): Result<OpeningHours[], FieldIssue
   ]);
 }
 
+/** `set_app_booking_rules` */
+export function validateAppBookingRules(
+  input: unknown,
+): Result<AppBookingRulesInput, FieldIssue[]> {
+  const parsed = AppBookingRulesInput.safeParse(input);
+  if (!parsed.success) {
+    return err(shapeIssues(parsed.error));
+  }
+  const { noticeMinMinutes, noticeMaxMinutes, noticeStepMinutes } = CAFE_BOOKING_RULES;
+  const { graceMinMinutes, graceMaxMinutes } = CAFE_BOOKING_RULES;
+  return resultOf(parsed.data, [
+    ...stepIssues('noticeMinutes', parsed.data.noticeMinutes, {
+      min: noticeMinMinutes,
+      max: noticeMaxMinutes,
+      step: noticeStepMinutes,
+      message: `Use ${noticeMinMinutes} minutes to ${noticeMaxMinutes / MINUTES_PER_HOUR} hours, in steps of ${noticeStepMinutes} minutes`,
+    }),
+    ...rangeIssues('noShowGraceMinutes', parsed.data.noShowGraceMinutes, {
+      min: graceMinMinutes,
+      max: graceMaxMinutes,
+      whole: true,
+      message: `Use a whole number from ${graceMinMinutes} to ${graceMaxMinutes}`,
+    }),
+  ]);
+}
+
+/** `add_cafe_closure`; whether a booking is in the way is for the database to say. */
+export function validateClosure(
+  input: unknown,
+  now: IsoInstant,
+): Result<ClosureInput, FieldIssue[]> {
+  const parsed = ClosureInput.safeParse(input);
+  if (!parsed.success) {
+    return err(shapeIssues(parsed.error));
+  }
+  const closure: ClosureInput = { ...parsed.data, note: blankToNull(parsed.data.note) };
+  return resultOf(closure, [
+    ...closureTimeIssues(closure, now),
+    ...staffTextIssues('note', closure.note, { max: COUNTER_RULES.closureNoteMax }),
+  ]);
+}
+
+/** `create_counter_block`; which stations are free is for the database to say. */
+export function validateCounterBlock(
+  input: unknown,
+  now: IsoInstant,
+): Result<CounterBlockInput, FieldIssue[]> {
+  const parsed = CounterBlockInput.safeParse(input);
+  if (!parsed.success) {
+    return err(shapeIssues(parsed.error));
+  }
+  const block: CounterBlockInput = { ...parsed.data, note: blankToNull(parsed.data.note) };
+  const { blockMinMinutes, blockMaxMinutes, blockStepMinutes, noteMax } = COUNTER_RULES;
+  return resultOf(block, [
+    ...blockStationIssues(block),
+    ...blockStartIssues(block.startsAt, now),
+    ...stepIssues('durationMinutes', block.durationMinutes, {
+      min: blockMinMinutes,
+      max: blockMaxMinutes,
+      step: blockStepMinutes,
+      message: `Use ${blockMinMinutes} minutes to ${blockMaxMinutes / MINUTES_PER_HOUR} hours, in steps of ${blockStepMinutes} minutes`,
+    }),
+    ...staffTextIssues('note', block.note, { max: noteMax }),
+  ]);
+}
+
+/** `cafe_cancel_booking`: the player reads the reason, so only a block can go without one. */
+export function validateCafeCancellation(
+  input: unknown,
+  source: BookingSource,
+): Result<CafeCancellationInput, FieldIssue[]> {
+  const parsed = CafeCancellationInput.safeParse(input);
+  if (!parsed.success) {
+    return err(shapeIssues(parsed.error));
+  }
+  const reason = blankToNull(parsed.data.reason);
+  const { reasonMin: min, reasonMax: max } = COUNTER_RULES;
+  return resultOf(
+    { reason },
+    reason === null && source === 'app'
+      ? [{ path: 'reason', code: 'missing', message: 'Give a reason, the player reads it' }]
+      : staffTextIssues('reason', reason, { min, max }),
+  );
+}
+
 function resultOf<T>(value: T, issues: FieldIssue[]): Result<T, FieldIssue[]> {
   return issues.length > 0 ? err(issues) : ok(value);
 }
@@ -334,6 +461,118 @@ function rangeIssues(
   return value >= rule.min && value <= rule.max && isWhole
     ? []
     : [{ path, code: 'out_of_range', message: rule.message }];
+}
+
+/** A number of minutes on a grid that starts at zero. */
+function stepIssues(
+  path: string,
+  value: number,
+  { step, ...range }: { min: number; max: number; step: number; message: string },
+): FieldIssue[] {
+  const issues = rangeIssues(path, value, range);
+  return issues.length === 0 && value % step !== 0
+    ? [{ path, code: 'not_on_grid', message: range.message }]
+    : issues;
+}
+
+/** Text a cafe writes about a booking, where a player's number must never end up (ADR 0017). */
+function staffTextIssues(
+  path: string,
+  text: string | null,
+  length: { min?: number; max: number },
+): FieldIssue[] {
+  if (text === null) {
+    return [];
+  }
+  return [
+    ...lengthIssues(path, text, length),
+    ...(containsPhoneNumber(text)
+      ? [
+          {
+            path,
+            code: 'contains_phone_number' as const,
+            message: 'Leave out phone numbers',
+          },
+        ]
+      : []),
+  ];
+}
+
+function closureTimeIssues({ startsAt, endsAt }: ClosureInput, now: IsoInstant): FieldIssue[] {
+  const notChosen = Object.entries({ startsAt, endsAt }).flatMap(([path, at]): FieldIssue[] =>
+    at === '' ? [{ path, code: 'missing', message: 'Choose a day and time' }] : [],
+  );
+  if (notChosen.length > 0) {
+    return notChosen;
+  }
+  const { closureMaxDays } = COUNTER_RULES;
+  if (Date.parse(endsAt) <= Date.parse(startsAt)) {
+    return [{ path: 'endsAt', code: 'out_of_range', message: 'End after it starts' }];
+  }
+  if (Date.parse(endsAt) <= Date.parse(now)) {
+    return [{ path: 'endsAt', code: 'in_the_past', message: 'This is already over' }];
+  }
+  const latestEnd = addMinutes(startsAt, closureMaxDays * MINUTES_PER_DAY);
+  return Date.parse(endsAt) > Date.parse(latestEnd)
+    ? [
+        {
+          path: 'endsAt',
+          code: 'out_of_range',
+          message: `Close for at most ${closureMaxDays} days at a time`,
+        },
+      ]
+    : [];
+}
+
+function blockStationIssues({ stationIds, seatCount }: CounterBlockInput): FieldIssue[] {
+  const max = COUNTER_RULES.blockMaxSeats;
+  if ((stationIds === null) === (seatCount === null)) {
+    const message = 'Choose the stations, or how many';
+    return [{ path: 'stationIds', code: 'missing', message }];
+  }
+  if (stationIds === null) {
+    return rangeIssues('seatCount', seatCount ?? NaN, {
+      min: 1,
+      max,
+      whole: true,
+      message: `Use a whole number from 1 to ${max}`,
+    });
+  }
+  if (stationIds.length === 0) {
+    return [{ path: 'stationIds', code: 'missing', message: 'Choose at least one station' }];
+  }
+  if (stationIds.length > max) {
+    const message = `Choose at most ${max} stations`;
+    return [{ path: 'stationIds', code: 'too_long', message }];
+  }
+  return repeats(stationIds).map(({ index }) => ({
+    path: `stationIds.${index}`,
+    code: 'duplicate',
+    message: 'This station is there twice',
+  }));
+}
+
+function blockStartIssues(startsAt: IsoInstant | null, now: IsoInstant): FieldIssue[] {
+  if (startsAt === null) {
+    return [];
+  }
+  if (startsAt === '') {
+    return [{ path: 'startsAt', code: 'missing', message: 'Choose a day and time' }];
+  }
+  const { blockBackdateMinutes, blockMaxLeadDays } = COUNTER_RULES;
+  const start = Date.parse(startsAt);
+  if (start < Date.parse(addMinutes(now, -blockBackdateMinutes))) {
+    return [{ path: 'startsAt', code: 'in_the_past', message: 'This time has passed' }];
+  }
+  return start > Date.parse(addMinutes(now, blockMaxLeadDays * MINUTES_PER_DAY))
+    ? [
+        {
+          path: 'startsAt',
+          code: 'too_far_ahead',
+          message: `Start within ${blockMaxLeadDays} days`,
+        },
+      ]
+    : [];
 }
 
 function rateIssues(path: string, paise: number): FieldIssue[] {

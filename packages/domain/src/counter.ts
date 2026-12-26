@@ -1,3 +1,4 @@
+import { hasLapsed } from './booking';
 import { COUNTER_RULES } from './constants';
 import type { OpeningHours } from './entities';
 import { openingWindowFor } from './hours';
@@ -49,4 +50,27 @@ export function isUnacknowledged(
     booking.acknowledgedAt === null &&
     Date.parse(booking.endsAt) > Date.parse(now)
   );
+}
+
+export type CounterAction = 'acknowledge' | 'extend' | 'complete' | 'cancel';
+
+/**
+ * What the counter can do with a booking or block at `now`, in the order the board shows it. It offers
+ * less than the database allows in one place: a block is ended only while it runs, because one still to
+ * come is cancelled and one that is over holds nothing.
+ */
+export function counterActions(booking: PartnerBooking, now: IsoInstant): CounterAction[] {
+  const { source, status, startsAt, endsAt, checkedInAt } = booking;
+  const isBlock = source === 'counter' && status === 'confirmed';
+  const at = Date.parse(now);
+  const isOver = at >= Date.parse(endsAt);
+  const isLive = status === 'confirmed' || (status === 'held' && !hasLapsed(booking, now));
+  const lastExtension = Date.parse(addMinutes(endsAt, COUNTER_RULES.extendAfterEndMinutes));
+  const allowed: [CounterAction, boolean][] = [
+    ['acknowledge', isUnacknowledged(booking, now)],
+    ['extend', isBlock && at <= lastExtension],
+    ['complete', isBlock && at >= Date.parse(startsAt) && !isOver],
+    ['cancel', isLive && checkedInAt === null && !isOver],
+  ];
+  return allowed.filter(([, isAllowed]) => isAllowed).map(([action]) => action);
 }

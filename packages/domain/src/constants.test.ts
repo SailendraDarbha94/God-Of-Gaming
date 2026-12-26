@@ -94,13 +94,30 @@ describe('constants', () => {
     expect(INVITE_RULES).toEqual({ expiryDays: 14 });
   });
 
-  // `partner_bookings`, `acknowledge_bookings`, `operator_unacknowledged_bookings` and
-  // `operator_booker_phone`; pgTAP 009 tries the same edges.
+  // The functions of migrations 20261117121800, 121900 and 122000; pgTAP 009 and 010 try the same edges.
   it('pins the rules shared with the counter and operator functions', () => {
-    expect(COUNTER_RULES).toEqual({ boardMaxDays: 8, acknowledgeMaxIds: 100 });
+    expect(COUNTER_RULES).toEqual({
+      blockMinMinutes: 15,
+      blockMaxMinutes: 720,
+      blockStepMinutes: 15,
+      blockMaxSeats: 50,
+      blockMaxLeadDays: 30,
+      blockBackdateMinutes: 5,
+      extendMinMinutes: 15,
+      extendMaxMinutes: 240,
+      extendAfterEndMinutes: 30,
+      noteMax: 200,
+      reasonMin: 3,
+      reasonMax: 200,
+      closureNoteMax: 120,
+      closureMaxDays: 14,
+      boardMaxDays: 8,
+      acknowledgeMaxIds: 100,
+    });
     expect(OPERATOR_RULES).toEqual({
       bookerPhoneWindowHours: 24,
       unacknowledgedDefaultMinutes: 10,
+      cafeCancellationsDefaultHours: 24,
     });
   });
 
