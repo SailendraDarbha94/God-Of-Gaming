@@ -2,6 +2,16 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-26 — Iteration 2: sharing a booking with the squad
+
+Not in the plan. The founder accepted it on 26 December, in the order M5, M7, sharing; it was built beside M5, because it needs nothing from it.
+
+- `apps/player` — "Share with your squad" on a confirmed booking opens the phone's share sheet with the cafe, the time, the cafe's page, directions and the booking code. `src/features/booking/share.ts` holds the text and when it is offered. No new dependency: `Share` is part of React Native.
+- `docs/spec/06-player-app.md` (Sharing a booking) and `iteration-2/06-verification.md` (the check on two phones) — the same.
+- Decided on the way: the link is the cafe's existing page, not a page for the booking, because the website reads the catalog only (ADR 0004). So nothing is stored, the privacy notice stays as it is, and a message already sent does not follow a cancellation. The code goes in because the counter sees no names (ADR 0017), so without it a friend who arrives first cannot be matched to the booking.
+- Evidence (26 December): unit tests of the text and of when it is offered; the iOS bundle builds. On sample data in Chromium at 393 px, in a scratch copy with `react-native-web`: a booking was held, confirmed and shared, with the browser's share function replaced by a script that recorded the text, and once made to fail.
+- Not done: no phone or simulator has shown the real share sheet, and no link was followed from a message. Until there is a domain, the message goes out without the cafe's page.
+
 ## 2026-12-26 — Iteration 2, M4: walk-ins, closures and the app-bookings switch
 
 What the app sells of a cafe now follows what happens at its counter (ADR 0016).

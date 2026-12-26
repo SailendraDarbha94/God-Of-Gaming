@@ -1,7 +1,7 @@
 import { bookingCode, canTransition, effectiveStatus, hasLapsed } from '@gog/domain';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Share, StyleSheet, View } from 'react-native';
 
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
@@ -22,8 +22,16 @@ import {
 import { hasStarted } from '../../src/features/booking/history';
 import { BookingIdParams } from '../../src/features/booking/params';
 import { useBooking, useCancel, useConfirm } from '../../src/features/booking/queries';
+import {
+  isShareable,
+  SHARE_FAILED,
+  SHARE_LABEL,
+  squadMessage,
+} from '../../src/features/booking/share';
 import { StatusBadge } from '../../src/features/booking/StatusBadge';
+import { useCafe } from '../../src/features/catalog/queries';
 import { clock, nowIso } from '../../src/lib/clock';
+import { env } from '../../src/lib/env';
 import { useRouteParams } from '../../src/lib/params';
 import { radii, spacing } from '../../src/lib/theme';
 import { useSession } from '../../src/providers/SessionProvider';
@@ -35,6 +43,7 @@ export default function BookingScreen() {
   const quoted = params.ok ? params.value.quoted : undefined;
   const { session, isRestoring } = useSession();
   const { query, booking } = useBooking(id, session !== null);
+  const cafe = useCafe(booking?.cafe.slug ?? null);
   const confirm = useConfirm();
   const cancel = useCancel();
   const [notice, setNotice] = useState<string | null>(null);
@@ -133,6 +142,15 @@ export default function BookingScreen() {
       });
     });
   };
+  const onShare = () => {
+    setNotice(null);
+    Share.share({ message: squadMessage(booking, cafe.data, env.siteUrl) }).catch(
+      (error: unknown) => {
+        console.error('Share failed', error);
+        setNotice(SHARE_FAILED);
+      },
+    );
+  };
 
   return (
     <Screen scroll>
@@ -209,6 +227,15 @@ export default function BookingScreen() {
       )}
 
       <View style={styles.actions}>
+        {isShareable(booking, now) ? (
+          <Button
+            label={SHARE_LABEL}
+            onPress={onShare}
+            loading={cafe.isPending}
+            disabled={busy}
+            block
+          />
+        ) : null}
         {canConfirm ? (
           <Button
             label="Confirm"
