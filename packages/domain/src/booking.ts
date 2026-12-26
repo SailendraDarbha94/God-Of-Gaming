@@ -71,6 +71,8 @@ export const Booking = z.object({
   source: BookingSource,
   seats: z.array(BookingSeat),
   createdAt: IsoInstant,
+  /** Why the cafe cancelled it. Null when the player did, and in the answer to the player's own steps. */
+  cafeCancelReason: z.string().nullable(),
 });
 export type Booking = z.infer<typeof Booking>;
 

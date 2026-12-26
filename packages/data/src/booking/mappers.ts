@@ -37,6 +37,8 @@ const BookingDetailsRow = z.object({
   source: BookingSource,
   seats: z.array(SeatJson),
   created_at: InstantColumn,
+  // Only `my_booking_details` has it.
+  cafe_cancel_reason: z.string().nullish(),
 });
 
 const AvailabilityRow = z.object({
@@ -70,6 +72,7 @@ export function toBooking(row: unknown): Booking {
         releasedAt: seat.released_at,
       })),
       createdAt: r.created_at,
+      cafeCancelReason: r.cafe_cancel_reason ?? null,
     },
     'Booking',
   );

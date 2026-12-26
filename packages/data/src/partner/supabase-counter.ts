@@ -75,6 +75,36 @@ export class SupabaseCounterRepository implements CounterRepository {
     });
   }
 
+  async checkIn(bookingId: Uuid): Promise<PartnerBooking> {
+    const { data, error } = await this.client.rpc('check_in_booking', { p_booking_id: bookingId });
+    if (error !== null) {
+      throw partnerFailure('check_in_booking', error);
+    }
+    return toPartnerBooking(data);
+  }
+
+  async markNoShow(bookingId: Uuid): Promise<PartnerBooking> {
+    const { data, error } = await this.client.rpc('mark_no_show', { p_booking_id: bookingId });
+    if (error !== null) {
+      throw partnerFailure('mark_no_show', error);
+    }
+    return toPartnerBooking(data);
+  }
+
+  moveSeat(bookingId: Uuid, fromStationId: Uuid, toStationId: Uuid): Promise<PartnerBooking> {
+    return retryingConflict(async () => {
+      const { data, error } = await this.client.rpc('move_booking_seat', {
+        p_booking_id: bookingId,
+        p_from_station_id: fromStationId,
+        p_to_station_id: toStationId,
+      });
+      if (error !== null) {
+        throw partnerFailure('move_booking_seat', error);
+      }
+      return toPartnerBooking(data);
+    });
+  }
+
   async complete(bookingId: Uuid): Promise<PartnerBooking> {
     const { data, error } = await this.client.rpc('complete_booking', { p_booking_id: bookingId });
     if (error !== null) {

@@ -1,11 +1,12 @@
 import {
+  addMinutes,
   CAFE_BOOKING_RULES,
+  COUNTER_RULES,
   istToInstant,
   isUnacknowledged,
   PartnerCafe,
   PartnerError,
   type Area,
-  type Booking,
   type BookingSeat,
   type Cafe,
   type CafeClosure,
@@ -13,6 +14,7 @@ import {
   type IsoInstant,
   type PartnerArea,
   type PartnerBooking,
+  type PartnerBookingSeat,
   type PartnerCafeSummary,
   type PartnerRole,
   type PartnerTier,
@@ -28,7 +30,7 @@ import { systemClock, type Clock } from '../clock';
 import { bengaluru, fixtureId } from './bengaluru';
 import { sampleBookings } from './sample-bookings';
 import { FixtureSessionStore, sharedFixtureSession, type SessionReader } from './session-store';
-import { toPartnerBooking, type StoredBooking } from './stored-booking';
+import { toPartnerBooking, type BookingRow, type StoredBooking } from './stored-booking';
 
 /**
  * A cafe as the database stores it. The caller's role and what `partner_cafe` derives (the counter
@@ -152,11 +154,26 @@ export class FixtureWorld {
     return fixtureId(`${ID_PREFIXES[kind]}${next.toString().padStart(5, '0')}`);
   }
 
-  /** `expire_holds`: lapsed holds become `expired` and their seats are released. */
-  expireHolds(now: IsoInstant): void {
+  /**
+   * What pg_cron does in a database. `expire_holds`: lapsed holds become `expired` and their seats are
+   * released. `settle_finished_bookings`: a squad that was checked in is completed at its end, and a block
+   * once it can no longer be extended. The notes of old blocks stay; a world does not live that long.
+   */
+  sweep(now: IsoInstant): void {
     const nowMs = Date.parse(now);
+    const lastExtendable = Date.parse(addMinutes(now, -COUNTER_RULES.extendAfterEndMinutes));
     for (const stored of this.bookings.values()) {
-      const { booking } = stored;
+      const { booking, counter } = stored;
+      const endMs = Date.parse(booking.endsAt);
+      if (
+        booking.status === 'confirmed' &&
+        (booking.source === 'counter'
+          ? endMs < lastExtendable
+          : counter.checkedInAt !== null && endMs <= nowMs)
+      ) {
+        stored.booking = { ...booking, status: 'completed' };
+        stored.counter = { ...counter, closedAt: booking.endsAt };
+      }
       if (
         booking.status === 'held' &&
         booking.holdExpiresAt !== null &&
@@ -245,28 +262,29 @@ export class FixtureWorld {
     );
   }
 
-  /** The bookings with an unreleased seat on the station that overlaps `[startsAt, endsAt)`, by start. */
-  bookingsOnStation(stationId: Uuid, startsAt: IsoInstant, endsAt: IsoInstant): Booking[] {
+  /** The unreleased seats on the station that overlap `[startsAt, endsAt)`, by start. */
+  seatsOnStation(stationId: Uuid, startsAt: IsoInstant, endsAt: IsoInstant): PartnerBookingSeat[] {
     return [...this.bookings.values()]
-      .map((stored) => stored.booking)
+      .flatMap((stored) => stored.booking.seats)
       .filter(
-        (booking) =>
-          Date.parse(booking.startsAt) < Date.parse(endsAt) &&
-          Date.parse(startsAt) < Date.parse(booking.endsAt) &&
-          booking.seats.some((seat) => seat.stationId === stationId && seat.releasedAt === null),
+        (seat) =>
+          seat.stationId === stationId &&
+          seat.releasedAt === null &&
+          Date.parse(seat.startsAt) < Date.parse(endsAt) &&
+          Date.parse(startsAt) < Date.parse(seat.endsAt),
       )
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   }
 
   freeStations(stations: Station[], startsAt: IsoInstant, endsAt: IsoInstant): Station[] {
     return stations.filter(
-      (station) => this.bookingsOnStation(station.id, startsAt, endsAt).length === 0,
+      (station) => this.seatsOnStation(station.id, startsAt, endsAt).length === 0,
     );
   }
 
   /** The cafe's app bookings and live holds that have not ended, once lapsed holds are swept. */
-  upcomingAppBookings(cafeId: Uuid, now: IsoInstant): Booking[] {
-    this.expireHolds(now);
+  upcomingAppBookings(cafeId: Uuid, now: IsoInstant): BookingRow[] {
+    this.sweep(now);
     return [...this.bookings.values()]
       .map((stored) => stored.booking)
       .filter(
@@ -383,7 +401,10 @@ export function sharedFixtureWorld(): FixtureWorld {
   return shared;
 }
 
-export function releaseSeats(seats: BookingSeat[], releasedAt: IsoInstant): BookingSeat[] {
+export function releaseSeats<Seat extends BookingSeat>(
+  seats: Seat[],
+  releasedAt: IsoInstant,
+): Seat[] {
   return seats.map((seat) => (seat.releasedAt === null ? { ...seat, releasedAt } : seat));
 }
 

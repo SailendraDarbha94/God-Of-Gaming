@@ -1,4 +1,12 @@
-import { bookingCode, PartnerBooking, type Booking, type Uuid } from '@gog/domain';
+import { Booking, bookingCode, PartnerBooking, PartnerBookingSeat, type Uuid } from '@gog/domain';
+import { z } from 'zod';
+
+/**
+ * A `bookings` row with its `booking_seats`, each with the time it covers: a squad that moved while it
+ * played has a seat that ended and one that began then. `Booking.parse` drops those times for the player.
+ */
+export const BookingRow = Booking.extend({ seats: z.array(PartnerBookingSeat) });
+export type BookingRow = z.infer<typeof BookingRow>;
 
 /** The columns of `bookings` that only the cafe sees. */
 export type CounterColumns = Pick<
@@ -17,7 +25,7 @@ export interface StoredBooking {
   userId: Uuid | null;
   /** The player's number as digits. A database reads it from `auth.users`. */
   phone: string | null;
-  booking: Booking;
+  booking: BookingRow;
   counter: CounterColumns;
 }
 
@@ -34,12 +42,6 @@ export const NEW_COUNTER_COLUMNS: CounterColumns = {
 
 /** A row of `partner_booking_details`. */
 export function toPartnerBooking({ booking, counter }: StoredBooking): PartnerBooking {
-  const { startsAt, endsAt } = booking;
   // `parse` drops what the cafe does not see and copies, so a caller cannot alter the world.
-  return PartnerBooking.parse({
-    ...booking,
-    ...counter,
-    code: bookingCode(booking.id),
-    seats: booking.seats.map((seat) => ({ ...seat, startsAt, endsAt })),
-  });
+  return PartnerBooking.parse({ ...booking, ...counter, code: bookingCode(booking.id) });
 }

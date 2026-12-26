@@ -106,6 +106,8 @@ describe('constants', () => {
       extendMinMinutes: 15,
       extendMaxMinutes: 240,
       extendAfterEndMinutes: 30,
+      checkInEarlyMinutes: 30,
+      resolveWithinHours: 24,
       noteMax: 200,
       reasonMin: 3,
       reasonMax: 200,

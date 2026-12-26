@@ -107,49 +107,95 @@ describe('counterActions', () => {
   const second = (at: string, seconds: number) =>
     new Date(Date.parse(at) + seconds * 1000).toISOString();
 
-  it('extends or cancels a block to come, and ends it once it runs', () => {
-    expect(counterActions(BLOCK, second(STARTS_AT, -1))).toEqual(['extend', 'cancel']);
-    expect(counterActions(BLOCK, STARTS_AT)).toEqual(['extend', 'complete', 'cancel']);
-    expect(counterActions(BLOCK, second(ENDS_AT, -1))).toEqual(['extend', 'complete', 'cancel']);
+  const CAFE = { noShowGraceMinutes: 15 };
+  const HERE: PartnerBooking = { ...BOOKING, checkedInAt: STARTS_AT };
+
+  it('extends, moves or cancels a block to come, and ends it once it runs', () => {
+    const running = ['extend', 'move', 'complete', 'cancel'];
+    expect(counterActions(BLOCK, second(STARTS_AT, -1), CAFE)).toEqual([
+      'extend',
+      'move',
+      'cancel',
+    ]);
+    expect(counterActions(BLOCK, STARTS_AT, CAFE)).toEqual(running);
+    expect(counterActions(BLOCK, second(ENDS_AT, -1), CAFE)).toEqual(running);
   });
 
   it('still extends a block for half an hour after its end', () => {
     const last = addMinutes(ENDS_AT, COUNTER_RULES.extendAfterEndMinutes);
-    expect(counterActions(BLOCK, ENDS_AT)).toEqual(['extend']);
-    expect(counterActions(BLOCK, last)).toEqual(['extend']);
-    expect(counterActions(BLOCK, second(last, 1))).toEqual([]);
+    expect(counterActions(BLOCK, ENDS_AT, CAFE)).toEqual(['extend']);
+    expect(counterActions(BLOCK, last, CAFE)).toEqual(['extend']);
+    expect(counterActions(BLOCK, second(last, 1), CAFE)).toEqual([]);
   });
 
-  it('cancels an app booking until it ends, and never extends or ends it', () => {
-    expect(counterActions(BOOKING, second(STARTS_AT, -1))).toEqual(['cancel']);
-    expect(counterActions(BOOKING, second(ENDS_AT, -1))).toEqual(['cancel']);
-    expect(counterActions(BOOKING, ENDS_AT)).toEqual([]);
+  it('checks an app booking in from half an hour before its start', () => {
+    const opens = addMinutes(STARTS_AT, -COUNTER_RULES.checkInEarlyMinutes);
+    expect(counterActions(BOOKING, second(opens, -1), CAFE)).toEqual(['move', 'cancel']);
+    expect(counterActions(BOOKING, opens, CAFE)).toEqual(['check_in', 'move', 'cancel']);
+  });
+
+  it('calls it a no-show only once its grace period is over', () => {
+    const late = addMinutes(STARTS_AT, 15);
+    expect(counterActions(BOOKING, second(late, -1), CAFE)).toEqual(['check_in', 'move', 'cancel']);
+    expect(counterActions(BOOKING, late, CAFE)).toEqual(['check_in', 'no_show', 'move', 'cancel']);
+  });
+
+  it('goes by the grace period of the booking, and by that of the cafe where it has none', () => {
+    const patient = { ...BOOKING, noShowGraceMinutes: 30 };
+    const older = { ...BOOKING, noShowGraceMinutes: null };
+    const strict = { noShowGraceMinutes: 5 };
+    expect(counterActions(patient, addMinutes(STARTS_AT, 29), strict)).not.toContain('no_show');
+    expect(counterActions(patient, addMinutes(STARTS_AT, 30), strict)).toContain('no_show');
+    expect(counterActions(older, addMinutes(STARTS_AT, 4), strict)).not.toContain('no_show');
+    expect(counterActions(older, addMinutes(STARTS_AT, 5), strict)).toContain('no_show');
+  });
+
+  it('asks whether the squad came for a day after the end', () => {
+    const closes = addMinutes(ENDS_AT, COUNTER_RULES.resolveWithinHours * 60);
+    expect(counterActions(BOOKING, ENDS_AT, CAFE)).toEqual(['check_in', 'no_show']);
+    expect(counterActions(BOOKING, second(closes, -1), CAFE)).toEqual(['check_in', 'no_show']);
+    expect(counterActions(BOOKING, closes, CAFE)).toEqual([]);
+  });
+
+  it('adds time for, moves and completes a squad that is here, and no longer cancels it', () => {
+    const last = addMinutes(ENDS_AT, COUNTER_RULES.blockBackdateMinutes);
+    expect(counterActions(HERE, second(STARTS_AT, -1), CAFE)).toEqual([
+      'add_time',
+      'move',
+      'complete',
+    ]);
+    expect(counterActions(HERE, second(ENDS_AT, -1), CAFE)).toEqual([
+      'add_time',
+      'move',
+      'complete',
+    ]);
+    expect(counterActions(HERE, last, CAFE)).toEqual(['add_time', 'complete']);
+    expect(counterActions(HERE, second(last, 1), CAFE)).toEqual(['complete']);
   });
 
   it('marks an app booking as seen once', () => {
-    expect(counterActions({ ...BOOKING, acknowledgedAt: null }, STARTS_AT)).toEqual([
+    const soon = second(STARTS_AT, -7200);
+    expect(counterActions({ ...BOOKING, acknowledgedAt: null }, soon, CAFE)).toEqual([
       'acknowledge',
+      'move',
       'cancel',
     ]);
+    expect(counterActions(BOOKING, soon, CAFE)).toEqual(['move', 'cancel']);
   });
 
-  it('cancels a hold only while it is live', () => {
+  it('cancels a hold only while it is live, and does nothing else with one', () => {
     const held = { ...BOOKING, status: 'held', holdExpiresAt: STARTS_AT } as const;
-    expect(counterActions(held, second(STARTS_AT, -1))).toEqual(['cancel']);
-    expect(counterActions(held, STARTS_AT)).toEqual([]);
+    expect(counterActions(held, second(STARTS_AT, -1), CAFE)).toEqual(['cancel']);
+    expect(counterActions(held, STARTS_AT, CAFE)).toEqual([]);
   });
 
-  it.each([
-    { checkedInAt: STARTS_AT },
-    { status: 'cancelled' },
-    { status: 'completed' },
-    { status: 'expired' },
-    { status: 'no_show' },
-  ] as const)('leaves an app booking with %o alone', (change) => {
-    expect(counterActions({ ...BOOKING, ...change }, STARTS_AT)).toEqual([]);
-  });
-
-  it.each(['cancelled', 'completed'] as const)('leaves a %s block alone', (status) => {
-    expect(counterActions({ ...BLOCK, status }, STARTS_AT)).toEqual([]);
-  });
+  it.each(['cancelled', 'completed', 'expired', 'no_show'] as const)(
+    'leaves a booking or block that is %s alone',
+    (status) => {
+      const late = addMinutes(STARTS_AT, 20);
+      expect(counterActions({ ...BOOKING, status }, late, CAFE)).toEqual([]);
+      expect(counterActions({ ...HERE, status }, late, CAFE)).toEqual([]);
+      expect(counterActions({ ...BLOCK, status }, late, CAFE)).toEqual([]);
+    },
+  );
 });

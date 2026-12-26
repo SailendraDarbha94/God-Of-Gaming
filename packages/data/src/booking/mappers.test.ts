@@ -85,7 +85,17 @@ describe('toBooking', () => {
         },
       ],
       createdAt: '2026-11-19T10:00:00.250Z',
+      cafeCancelReason: null,
     });
+  });
+
+  it("maps the cafe's reason, which only my_booking_details carries", () => {
+    const row = { ...HELD_ROW, status: 'cancelled', hold_expires_at: null };
+    expect(toBooking({ ...row, cafe_cancel_reason: 'The power is out' })).toMatchObject({
+      status: 'cancelled',
+      cafeCancelReason: 'The power is out',
+    });
+    expect(toBooking({ ...row, cafe_cancel_reason: null }).cafeCancelReason).toBeNull();
   });
 
   // The second is 7 players on 3 consoles for 90 minutes, as pgTAP 003 books it on the PS5 Lounge.

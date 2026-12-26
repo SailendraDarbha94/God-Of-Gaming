@@ -2,7 +2,6 @@ import {
   addDays,
   addMinutes,
   BOOKING_RULES,
-  Booking,
   holdExpiresAt,
   instantToIst,
   istToInstant,
@@ -12,7 +11,12 @@ import {
   type Uuid,
 } from '@gog/domain';
 import { fixtureId } from './bengaluru';
-import { NEW_COUNTER_COLUMNS, type CounterColumns, type StoredBooking } from './stored-booking';
+import {
+  BookingRow,
+  NEW_COUNTER_COLUMNS,
+  type CounterColumns,
+  type StoredBooking,
+} from './stored-booking';
 import type { FixtureCafe } from './world';
 
 /** Two invented players, who have no phone number and appear nowhere else. */
@@ -111,6 +115,7 @@ function toStored(cafe: FixtureCafe, sample: Sample, now: IsoInstant): StoredBoo
     throw new RangeError(`Unknown tier in fixtures: ${sample.tierNo}`);
   }
   const isBlock = userId === null;
+  const endsAt = addMinutes(startsAt, minutes);
   const createdAt = addMinutes(now, -sample.madeAgo);
   const seatCount = labels.length;
   const rates = isBlock
@@ -119,13 +124,13 @@ function toStored(cafe: FixtureCafe, sample: Sample, now: IsoInstant): StoredBoo
   return {
     userId,
     phone: null,
-    booking: Booking.parse({
+    booking: BookingRow.parse({
       id: fixtureId(sample.no),
       cafe: { id: cafe.id, slug: cafe.slug, name: cafe.name },
       tier: { id: tier.id, name: tier.name, kind: tier.kind },
       status,
       startsAt,
-      endsAt: addMinutes(startsAt, minutes),
+      endsAt,
       seatCount,
       playerCount,
       ...rates,
@@ -136,9 +141,12 @@ function toStored(cafe: FixtureCafe, sample: Sample, now: IsoInstant): StoredBoo
       seats: labels.map((label) => ({
         stationId: tier.stations.find((station) => station.label === label)?.id,
         stationLabel: label,
+        startsAt,
+        endsAt,
         releasedAt: null,
       })),
       createdAt,
+      cafeCancelReason: null,
     }),
     counter: {
       ...NEW_COUNTER_COLUMNS,
