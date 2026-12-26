@@ -86,6 +86,7 @@ const ID_PREFIXES = {
   station: 'c',
   invite: 'd',
   closure: 'e',
+  image: 'f',
 } as const;
 
 export interface FixtureWorldOptions {

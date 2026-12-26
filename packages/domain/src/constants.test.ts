@@ -39,8 +39,8 @@ describe('constants', () => {
     });
   });
 
-  // `check_cafe_basics`, `update_cafe_details`, `save_station_tier`, `add_stations` and
-  // `set_cafe_games`; pgTAP 008 tries the same edges.
+  // `check_cafe_basics`, `update_cafe_details`, `save_station_tier`, `add_stations`, `set_cafe_games`
+  // and `add_cafe_image`, and the photo bucket; pgTAP 008 and 012 try the same edges.
   it('pins the listing rules shared with the listing functions', () => {
     expect(LISTING_RULES).toEqual({
       cafeNameMin: 2,
@@ -74,6 +74,10 @@ describe('constants', () => {
       stationLabelMax: 16,
       stationsPerCall: 50,
       gamesMax: 60,
+      imagesMax: 12,
+      imageAltMax: 140,
+      imageMaxBytes: 5 * 1024 * 1024,
+      imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
     });
   });
 

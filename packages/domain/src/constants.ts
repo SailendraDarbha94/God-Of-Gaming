@@ -26,7 +26,7 @@ export const BOOKING_RULES = {
 
 /**
  * What a listing may hold. The listing functions of spec 03 refuse the same limits with `GG011`, and
- * pgTAP 008 tries their edges.
+ * pgTAP 008 and 012 try their edges.
  */
 export const LISTING_RULES = {
   cafeNameMin: 2,
@@ -63,6 +63,11 @@ export const LISTING_RULES = {
   stationLabelMax: 16,
   stationsPerCall: 50,
   gamesMax: 60,
+  imagesMax: 12,
+  imageAltMax: 140,
+  /** The limits of the `cafe-images` bucket: 5 MiB a photo, in one of these formats. */
+  imageMaxBytes: 5_242_880,
+  imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
 } as const;
 
 /** The bounds and defaults of a cafe's own booking rules, as the checks on `cafes` hold them (ADR 0016). */
