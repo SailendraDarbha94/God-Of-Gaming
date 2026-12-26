@@ -3,6 +3,7 @@ import { COUNTER_RULES, LISTING_RULES } from './constants';
 import {
   validateAppBookingRules,
   validateCafeCancellation,
+  validateCafeImage,
   validateCafeDetails,
   validateClosure,
   validateCounterBlock,
@@ -453,4 +454,19 @@ describe('validateCafeCancellation', () => {
       ]);
     },
   );
+});
+
+describe('validateCafeImage', () => {
+  it('takes a photo with or without words for what it shows', () => {
+    expect(validateCafeImage({ alt: ' The PS5 bay ' })).toEqual({
+      ok: true,
+      value: { alt: 'The PS5 bay' },
+    });
+    expect(validateCafeImage({ alt: '  ' })).toEqual({ ok: true, value: { alt: '' } });
+  });
+
+  it('counts characters as the database does', () => {
+    expect(validateCafeImage({ alt: '🎮'.repeat(140) }).ok).toBe(true);
+    expect(issuesOf(validateCafeImage({ alt: 'x'.repeat(141) }))).toEqual(['alt: too_long']);
+  });
 });

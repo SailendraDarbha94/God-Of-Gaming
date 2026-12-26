@@ -212,6 +212,10 @@ LISTING_RULES = {
   stationLabelMax: 16,
   stationsPerCall: 50,
   gamesMax: 60,
+  imagesMax: 12,
+  imageAltMax: 140,
+  imageMaxBytes: 5242880, // 5 MiB, as the next line a limit of the cafe-images bucket
+  imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
 };
 CAFE_BOOKING_RULES = {
   noticeMinMinutes: 30,
@@ -307,6 +311,7 @@ Counter (iteration 2):
 - `isUnacknowledged(booking, now): boolean` — a confirmed app booking that nobody at the cafe has marked as seen and that has not ended, the condition of `unacknowledged_count` and of the operator's list.
 - `counterActions(booking, now, cafe: Pick<PartnerCafe, 'noShowGraceMinutes'>): CounterAction[]` — what the counter can do with a booking or block, in the board's order: `'acknowledge' | 'check_in' | 'no_show' | 'extend' | 'add_time' | 'move' | 'complete' | 'cancel'`. A squad can be checked in from 30 minutes before the start, and marked a no-show once the grace period the booking was made with is over (the cafe's, where it has none), both until 24 hours after the end. A block can be extended until 30 minutes after its end, and ended only while it runs, because one still to come is cancelled instead. `add_time`, a new block that starts when an app booking ends, is for a squad that was checked in, until 5 minutes after the end. Whatever is confirmed and not over can move. A checked-in booking can be completed; any other is cancelled until it is over.
 - `validateCounterBlock(input, now)` and `validateClosure(input, now)`, as the validators above; which stations are free, and which bookings are in the way, is for the database to say. `validateCafeCancellation(input, source)` — an app booking needs a reason, a block may have one.
+- `validateCafeImage(input)` — what goes with a photo: what it shows (`alt`), trimmed, which may be empty. The file travels beside it.
 
 Money and text:
 

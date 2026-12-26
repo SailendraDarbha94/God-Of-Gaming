@@ -1,6 +1,7 @@
 'use client';
 
 import type { PartnerCafe } from '@gog/domain';
+import Link from 'next/link';
 
 import { CafeScreen } from '@/features/cafes/CafeScreen';
 import { PublicPageLink } from '@/features/cafes/PublicPageLink';
@@ -17,7 +18,14 @@ function Listing({ cafe }: { cafe: PartnerCafe }) {
     <>
       <h1 className="page-title">{copy.title}</h1>
       <p className="text-muted mt-1">{canEdit ? copy.lead : copy.readOnly}</p>
-      <PublicPageLink cafe={cafe} />
+      <div className="flex flex-wrap gap-x-6">
+        <PublicPageLink cafe={cafe} />
+        {cafe.role === 'operator' ? (
+          <Link href={`/cafes/${cafe.id}/photos`} className="text-link text-sm">
+            {copy.changePhotos}
+          </Link>
+        ) : null}
+      </div>
       <div className="mt-6 grid items-start gap-4 lg:grid-cols-2">
         <Panel title={copy.detailsTitle}>
           {canEdit ? <DetailsForm cafe={cafe} /> : <DetailsSummary cafe={cafe} />}

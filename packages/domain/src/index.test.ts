@@ -84,6 +84,7 @@ const PUBLIC_VALUES = [
   'ClosureInput',
   'CounterBlockInput',
   'CafeCancellationInput',
+  'CafeImageInput',
   'validateNewCafe',
   'validateCafeDetails',
   'validateTier',
@@ -95,6 +96,7 @@ const PUBLIC_VALUES = [
   'validateClosure',
   'validateCounterBlock',
   'validateCafeCancellation',
+  'validateCafeImage',
   // counter
   'openingDayOf',
   'boardRange',

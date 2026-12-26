@@ -18,7 +18,7 @@ import {
   type PartnerRole,
   type Uuid,
 } from '@gog/domain';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { BookingRepository } from '../booking/repository';
 import { bengaluru, fixtureId } from '../fixtures/bengaluru';
 import type { PartnerRepositories } from '../partner/repositories';
@@ -616,6 +616,99 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
         expect(await levelUp()).toEqual({ ...LEVEL_UP, slug: 'level-up' });
         await operator.partner.listing.setSlug(LEVEL_UP_ID, LEVEL_UP.slug);
         expect(await levelUp()).toEqual(LEVEL_UP);
+      });
+    });
+
+    describe('photos', () => {
+      const photo = (type = 'image/jpeg', bytes = 4) => new Blob([new Uint8Array(bytes)], { type });
+      const photos = async (persona: PersonaName = 'operator') =>
+        (await personas[persona].partner.partner.getCafe(LEVEL_UP_ID)).images;
+      /** Whether anyone who has a photo's address can open it. */
+      const opens = (url: string): Promise<boolean> =>
+        fetch(url, { cache: 'no-store' }).then(
+          (response) => response.ok,
+          () => false,
+        );
+      const refused = (action: Promise<unknown>, code: PartnerErrorCode): Promise<void> =>
+        expect(action).rejects.toMatchObject({ name: 'PartnerError', code });
+
+      afterEach(async () => {
+        for (const { id } of await photos()) {
+          await personas.operator.partner.listing.removeImage(id);
+        }
+      });
+
+      it('uploads, reorders and removes the photos of a draft', async () => {
+        const { listing } = personas.operator.partner;
+        const first = await listing.addImage(LEVEL_UP_ID, photo(), ' The PS5 corner ');
+        const second = await listing.addImage(LEVEL_UP_ID, photo('image/png'), '');
+        const added = await photos();
+        expect(added).toMatchObject([
+          { id: first, alt: 'The PS5 corner', sortOrder: 0 },
+          { id: second, alt: '', sortOrder: 1 },
+        ]);
+        expect(await photos('owner')).toEqual(added);
+        const urls = added.map(({ url }) => url);
+        expect(await Promise.all(urls.map(opens))).toEqual([true, true]);
+
+        await listing.reorderImages(LEVEL_UP_ID, [second, first]);
+        expect((await photos()).map(({ id, sortOrder }) => [id, sortOrder])).toEqual([
+          [second, 0],
+          [first, 1],
+        ]);
+
+        await listing.removeImage(first);
+        expect((await photos()).map(({ id }) => id)).toEqual([second]);
+        // The file goes with the photo, and only that one.
+        expect(await Promise.all(urls.map(opens))).toEqual([false, true]);
+        await refused(listing.removeImage(first), 'not_found');
+      });
+
+      it('takes twelve photos, also when they come at once, and refuses the next', async () => {
+        const { listing } = personas.operator.partner;
+        await Promise.all(
+          Array.from({ length: 12 }, (_, index) =>
+            listing.addImage(LEVEL_UP_ID, photo(), `Photo ${index}`),
+          ),
+        );
+        const added = await photos();
+        expect(added.map(({ sortOrder }) => sortOrder)).toEqual(added.map((_, index) => index));
+        expect(added).toHaveLength(12);
+        await refused(listing.addImage(LEVEL_UP_ID, photo(), ''), 'invalid_input');
+      });
+
+      it('refuses what is no photo, too large, or described at too great a length', async () => {
+        const { listing } = personas.operator.partner;
+        for (const [file, alt] of [
+          [photo('image/gif'), ''],
+          [photo('image/jpeg', 5 * 1024 * 1024 + 1), ''],
+          [photo(), 'x'.repeat(141)],
+        ] as const) {
+          await refused(listing.addImage(LEVEL_UP_ID, file, alt), 'invalid_input');
+        }
+        const id = await listing.addImage(LEVEL_UP_ID, photo(), '');
+        for (const order of [[], [id, id], [UNKNOWN_ID]]) {
+          await refused(listing.reorderImages(LEVEL_UP_ID, order), 'invalid_input');
+        }
+        await refused(listing.addImage(UNKNOWN_ID, photo(), ''), 'not_found');
+        expect((await photos()).map((image) => image.id)).toEqual([id]);
+      });
+
+      it('leaves photos to an operator', async () => {
+        const id = await personas.operator.partner.listing.addImage(LEVEL_UP_ID, photo(), '');
+        const { owner, staff, stranger } = personas;
+        for (const [persona, cafeId, code] of [
+          [owner, LEVEL_UP_ID, 'forbidden'],
+          [staff, PIXEL_DEN_ID, 'forbidden'],
+          [stranger, LEVEL_UP_ID, 'not_found'],
+        ] as const) {
+          const { listing } = persona.partner;
+          await refused(listing.addImage(cafeId, photo(), ''), code);
+          await refused(listing.reorderImages(cafeId, [id]), code);
+        }
+        await refused(owner.partner.listing.removeImage(id), 'forbidden');
+        await refused(stranger.partner.listing.removeImage(id), 'not_found');
+        expect(await photos()).toHaveLength(1);
       });
     });
 

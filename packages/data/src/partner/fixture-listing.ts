@@ -9,6 +9,7 @@ import {
   Slug,
   validateAppBookingRules,
   validateCafeDetails,
+  validateCafeImage,
   validateClosure,
   validateHours,
   validateNewCafe,
@@ -18,6 +19,7 @@ import {
   type AppBookingRulesInput,
   type Booking,
   type CafeDetailsInput,
+  type CafeImage,
   type CafeStatus,
   type ClosureInput,
   type NewCafeInput,
@@ -39,6 +41,7 @@ import {
   type LocatedTier,
 } from '../fixtures/world';
 import { accepted, FixturePartnerSource } from './fixture-source';
+import { imageExtension } from './image-file';
 import type { ListingRepository } from './repositories';
 
 const EDITORS: readonly PartnerRole[] = ['owner', 'operator'];
@@ -373,6 +376,54 @@ export class FixtureListingRepository extends FixturePartnerSource implements Li
       }
       this.world.requireCafeRole(caller, closure.cafeId, EDITORS);
       this.world.closures.splice(index, 1);
+    });
+  }
+
+  /** The file stays in this tab, so its address works nowhere else. */
+  addImage(cafeId: Uuid, file: Blob, alt: string): Promise<Uuid> {
+    return settle(() => {
+      const cafe = this.requireCafe(cafeId, ['operator']);
+      imageExtension(file);
+      const image = accepted(validateCafeImage({ alt }));
+      if (cafe.images.length >= LISTING_RULES.imagesMax) {
+        throw new PartnerError('invalid_input', `images: at most ${LISTING_RULES.imagesMax}`);
+      }
+      const id = this.world.nextId('image');
+      const last = Math.max(-1, ...cafe.images.map((other) => other.sortOrder));
+      cafe.images = [
+        ...cafe.images,
+        { ...image, id, url: URL.createObjectURL(file), sortOrder: last + 1 },
+      ];
+      return id;
+    });
+  }
+
+  removeImage(imageId: Uuid): Promise<void> {
+    return settle(() => {
+      const caller = this.requireCaller();
+      const cafe = this.world.cafes.find(({ images }) => images.some(({ id }) => id === imageId));
+      if (cafe === undefined) {
+        throw new PartnerError('not_found', 'photo not found');
+      }
+      this.world.requireCafeRole(caller, cafe.id, ['operator']);
+      for (const { url } of cafe.images.filter(({ id }) => id === imageId)) {
+        URL.revokeObjectURL(url);
+      }
+      cafe.images = cafe.images.filter(({ id }) => id !== imageId);
+    });
+  }
+
+  reorderImages(cafeId: Uuid, imageIds: Uuid[]): Promise<void> {
+    return settle(() => {
+      const cafe = this.requireCafe(cafeId, ['operator']);
+      const inOrder = [...new Set(imageIds)].flatMap((imageId, sortOrder): CafeImage[] => {
+        const image = cafe.images.find(({ id }) => id === imageId);
+        return image === undefined ? [] : [{ ...image, sortOrder }];
+      });
+      if (inOrder.length !== imageIds.length || inOrder.length !== cafe.images.length) {
+        throw new PartnerError('invalid_input', 'image_ids: must be each photo of the cafe once');
+      }
+      cafe.images = inOrder;
     });
   }
 

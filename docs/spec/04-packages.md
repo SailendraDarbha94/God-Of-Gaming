@@ -134,7 +134,9 @@ src/
     create.ts                  createPartnerRepositories(options), here and not in factory.ts so that banning this one subpath
                                keeps the partner code out of the website and the player app
     supabase-partner.ts        rpc('is_platform_operator'), rpc('accept_cafe_invites'), rpc('partner_cafes'), rpc('partner_cafe')
-    supabase-listing.ts        the Listing, Publishing and App-booking settings functions of 03-database.md, one method each
+    supabase-listing.ts        the Listing, Publishing, App-booking settings and Photos functions of 03-database.md
+    supabase-images.ts         a photo's file: the upload under <cafeId>/<random>.<ext>, and its deletion
+    image-file.ts              which files the bucket takes, checked before both implementations use one
     supabase-membership.ts     the Membership functions
     supabase-counter.ts        the Counter and operator functions
     fixture-source.ts          what the four fixture repositories share: the world, its clock, the caller
@@ -233,6 +235,9 @@ interface ListingRepository {
   setAppBookingRules(cafeId: Uuid, rules: AppBookingRulesInput): Promise<void>;
   addClosure(input: ClosureInput): Promise<Uuid>;
   removeClosure(closureId: Uuid): Promise<void>;
+  addImage(cafeId: Uuid, file: Blob, alt: string): Promise<Uuid>; // operator, as the next two
+  removeImage(imageId: Uuid): Promise<void>;
+  reorderImages(cafeId: Uuid, imageIds: Uuid[]): Promise<void>;
 }
 
 interface MembershipRepository {
@@ -264,7 +269,7 @@ interface CounterRepository {
 }
 ```
 
-Repositories throw `DataError` (with `cause`) for transport failures and `BookingError` or `PartnerError` for business failures; they never return `undefined` for "not found" (use `null`) and never leak Supabase types to callers. `createHold` retries once on `seat_conflict` before rethrowing.
+Repositories throw `DataError` (with `cause`) for transport failures and `BookingError` or `PartnerError` for business failures; they never return `undefined` for "not found" (use `null`) and never leak Supabase types to callers. `removeImage` throws `DataError('rejected')` when the photo is off the listing but its file could not be deleted. `createHold` retries once on `seat_conflict` before rethrowing.
 
 `GOG_DATA_SOURCE` is read by the apps, not by this package; the package only takes `options.source`.
 

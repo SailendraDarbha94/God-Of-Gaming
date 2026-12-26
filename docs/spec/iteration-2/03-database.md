@@ -399,7 +399,7 @@ pgTAP 010: each new rule raises its code; allocation never picks an unpledged st
 - `update storage.buckets set file_size_limit = 5242880, allowed_mime_types = '{image/jpeg,image/png,image/webp}' where id = 'cafe-images'` (5 MiB; the bucket limit must stay below the project's, which is 50 MB on Free, per [Supabase file limits](https://supabase.com/docs/guides/storage/uploads/file-limits), read 16 Nov 2026).
 - `create policy "cafe-images: operators upload into a cafe folder" on storage.objects for insert to authenticated with check (bucket_id = 'cafe-images' and public.can_write_cafe_image(name))`. An upload needs only `insert` ([Supabase storage access control](https://supabase.com/docs/guides/storage/security/access-control), read 16 Nov 2026).
 - `create policy "cafe-images: operators delete" on storage.objects for delete to authenticated using (bucket_id = 'cafe-images' and (select public.is_platform_operator()))`.
-- No update policy: uploads never overwrite (random object names, `upsert: false`). Whether a delete through the Storage API also needs a select policy is not verified ([Supabase storage access control](https://supabase.com/docs/guides/storage/security/access-control), read 16 Nov 2026); the M6 contract case finds out, and if it does, add `for select to authenticated using (bucket_id = 'cafe-images' and (select public.is_platform_operator()))`.
+- No update policy: uploads never overwrite (random object names, `upsert: false`). Whether a delete through the Storage API also needs a select policy was not verified ([Supabase storage access control](https://supabase.com/docs/guides/storage/security/access-control), read 16 Nov 2026). M6 found that it does (storage-api 1.70.3, 26 December), so there is a third policy: `for select to authenticated using (bucket_id = 'cafe-images' and (select public.is_platform_operator()))`.
 - The bucket stays public, so a draft's photos can be fetched by anyone who has the URL. The URLs are not published until the cafe is.
 
 **`add_cafe_image(p_cafe_id uuid, p_url text, p_alt text) returns uuid`**: operators. `GG011` unless `p_url` matches `^https?://[^/]+/storage/v1/object/public/cafe-images/<p_cafe_id>/[A-Za-z0-9._-]{1,128}$`, the alt text is at most 140 characters, and the cafe has fewer than 12 images; where `storage.objects` exists, `GG011` unless the object is there. `sort_order` is one more than the current highest, so the first image is the cover. Audited `add_image`.
@@ -427,7 +427,7 @@ pgTAP 012 (guarded with `skip` when there is no `storage` schema, so it reports 
 - Every iteration-1 policy is unchanged, including the catalog's "live rows are public" policies, except the bookings select policy, which loses its member branch in M0 (above); cafes read bookings only through the partner functions (ADR 0017). No other policy is added to a table in `public`, and none to `cafes` for the photo uploads.
 - `platform_operators`, `cafe_invites`, `partner_terms_acceptances`, `cafe_closures`, `partner_audit_log`: RLS enabled, no policy.
 - `my_booking_details` and `partner_booking_details` are `security_invoker` views, so the bookings and booking_seats policies apply to any direct read.
-- `storage.objects` (M6): the two policies above, on the `cafe-images` bucket only.
+- `storage.objects` (M6): the three policies above, on the `cafe-images` bucket only.
 
 ## Cron
 

@@ -9,12 +9,13 @@ import type {
   StationInput,
   TierInput,
 } from '@gog/domain';
-import { Uuid } from '@gog/domain';
+import { PartnerError, Uuid } from '@gog/domain';
 import { z } from 'zod';
 import type { DataClient } from '../client';
 import { parseOrThrow } from '../parse';
 import { partnerFailure } from './errors';
 import type { ListingRepository } from './repositories';
+import { deleteCafeImageFile, uploadCafeImage } from './supabase-images';
 
 /**
  * The listing and publishing functions of spec 03, which hold every rule (ADR 0015). An argument whose
@@ -234,6 +235,43 @@ export class SupabaseListingRepository implements ListingRepository {
     const { error } = await this.client.rpc('remove_cafe_closure', { p_closure_id: closureId });
     if (error !== null) {
       throw partnerFailure('remove_cafe_closure', error);
+    }
+  }
+
+  async addImage(cafeId: Uuid, file: Blob, alt: string): Promise<Uuid> {
+    const { url, isRefused } = await uploadCafeImage(this.client, cafeId, file);
+    // Also after a refused upload: the function checks the caller's role first, and says what is wrong.
+    const { data, error } = await this.client.rpc('add_cafe_image', {
+      p_cafe_id: cafeId,
+      p_url: url,
+      p_alt: alt,
+    });
+    if (error !== null) {
+      const failure = partnerFailure('add_cafe_image', error);
+      // Without a clear refusal the photo may be on the listing after all, so its file has to stay.
+      if (!isRefused && failure instanceof PartnerError && failure.code !== 'unknown') {
+        await deleteCafeImageFile(this.client, url).catch(() => undefined);
+      }
+      throw failure;
+    }
+    return parseOrThrow(Uuid, data, 'add_cafe_image result');
+  }
+
+  async removeImage(imageId: Uuid): Promise<void> {
+    const { data, error } = await this.client.rpc('remove_cafe_image', { p_image_id: imageId });
+    if (error !== null) {
+      throw partnerFailure('remove_cafe_image', error);
+    }
+    await deleteCafeImageFile(this.client, parseOrThrow(z.string(), data, 'remove_cafe_image'));
+  }
+
+  async reorderImages(cafeId: Uuid, imageIds: Uuid[]): Promise<void> {
+    const { error } = await this.client.rpc('reorder_cafe_images', {
+      p_cafe_id: cafeId,
+      p_image_ids: imageIds,
+    });
+    if (error !== null) {
+      throw partnerFailure('reorder_cafe_images', error);
     }
   }
 }

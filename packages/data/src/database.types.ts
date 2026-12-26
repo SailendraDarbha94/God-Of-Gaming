@@ -1230,6 +1230,10 @@ export type Database = {
         };
         Returns: string;
       };
+      add_cafe_image: {
+        Args: { p_alt: string; p_cafe_id: string; p_url: string };
+        Returns: string;
+      };
       add_stations: {
         Args: { p_labels: string[]; p_tier_id: string };
         Returns: string[];
@@ -1278,6 +1282,7 @@ export type Database = {
         Returns: unknown;
       };
       cafe_role: { Args: { p_cafe_id: string }; Returns: string };
+      can_write_cafe_image: { Args: { p_name: string }; Returns: boolean };
       cancel_booking: {
         Args: { p_booking_id: string };
         Returns: {
@@ -1822,8 +1827,13 @@ export type Database = {
         Args: { p_closure_id: string };
         Returns: undefined;
       };
+      remove_cafe_image: { Args: { p_image_id: string }; Returns: string };
       remove_cafe_member: {
         Args: { p_cafe_id: string; p_user_id: string };
+        Returns: undefined;
+      };
+      reorder_cafe_images: {
+        Args: { p_cafe_id: string; p_image_ids: string[] };
         Returns: undefined;
       };
       require_cafe_role: {

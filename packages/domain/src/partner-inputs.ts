@@ -125,6 +125,13 @@ export type CounterBlockInput = z.infer<typeof CounterBlockInput>;
 export const CafeCancellationInput = z.object({ reason: z.string().nullable() });
 export type CafeCancellationInput = z.infer<typeof CafeCancellationInput>;
 
+/** What goes with a photo; the file travels beside it. */
+export const CafeImageInput = z.object({
+  /** What it shows, for someone who cannot see it. */
+  alt: z.string(),
+});
+export type CafeImageInput = z.infer<typeof CafeImageInput>;
+
 const E164 = /^\+[1-9]\d{6,14}$/;
 const INDIAN_MOBILE_E164 = /^\+91[6-9]\d{9}$/;
 const SPEC_KEY = /^[a-z][a-z0-9_]{0,31}$/;
@@ -377,6 +384,16 @@ export function validateCafeCancellation(
       ? [{ path: 'reason', code: 'missing', message: 'Say why it is cancelled' }]
       : staffTextIssues('reason', reason, { min, max }),
   );
+}
+
+/** `add_cafe_image` */
+export function validateCafeImage(input: unknown): Result<CafeImageInput, FieldIssue[]> {
+  const parsed = CafeImageInput.safeParse(input);
+  if (!parsed.success) {
+    return err(shapeIssues(parsed.error));
+  }
+  const alt = parsed.data.alt.trim();
+  return resultOf({ alt }, lengthIssues('alt', alt, { max: LISTING_RULES.imageAltMax }));
 }
 
 function resultOf<T>(value: T, issues: FieldIssue[]): Result<T, FieldIssue[]> {

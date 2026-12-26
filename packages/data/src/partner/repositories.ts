@@ -98,6 +98,18 @@ export interface ListingRepository {
   /** `conflict` when app bookings overlap it. */
   addClosure(input: ClosureInput): Promise<Uuid>;
   removeClosure(closureId: Uuid): Promise<void>;
+  /**
+   * Operators: uploads a photo and puts it at the end of the listing; the first one is the cover. `alt`
+   * says what it shows and may be empty. `invalid_input` beyond the limits of `LISTING_RULES`.
+   */
+  addImage(cafeId: Uuid, file: Blob, alt: string): Promise<Uuid>;
+  /**
+   * Operators: takes a photo off the listing and deletes its file. `DataError('rejected')` when the
+   * listing no longer shows it but the file could not be deleted.
+   */
+  removeImage(imageId: Uuid): Promise<void>;
+  /** Operators: each of the cafe's photos once, the cover first; `invalid_input` for any other list. */
+  reorderImages(cafeId: Uuid, imageIds: Uuid[]): Promise<void>;
 }
 
 /** Who works at a cafe: owners and operators, except that anyone may remove themselves. */
