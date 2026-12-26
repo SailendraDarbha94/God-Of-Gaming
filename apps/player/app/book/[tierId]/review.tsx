@@ -2,6 +2,7 @@ import {
   BOOKING_RULES,
   addMinutes,
   effectiveLeadMinutes,
+  hasRateFor,
   quote,
   validateBookingRequest,
   type BookingRequest,
@@ -87,20 +88,35 @@ export default function ReviewScreen() {
   }
 
   const { data } = cafe;
-  const { startsAt, duration, seats } = params.value;
+  const { startsAt, duration, seats, players } = params.value;
+  const squad = { seatCount: seats, playerCount: players ?? null };
+  // The cafe began or stopped pricing by the number of players since the squad was chosen.
+  if (!hasRateFor(tier, squad)) {
+    return (
+      <Screen>
+        <EmptyState
+          title="The prices have changed"
+          message={`${data.name} now prices ${tier.name} differently. Choose your squad again.`}
+          actionLabel="Choose again"
+          onAction={() => {
+            router.dismissTo({
+              pathname: '/book/[tierId]',
+              params: { tierId: tier.id, cafe: data.slug },
+            });
+          }}
+        />
+      </Screen>
+    );
+  }
   const endsAt = addMinutes(startsAt, duration);
   const minLeadMinutes = effectiveLeadMinutes(data);
-  const price = quote({
-    hourlyRatePaise: tier.hourlyRatePaise,
-    durationMinutes: duration,
-    seatCount: seats,
-  });
+  const price = quote({ ...tier, ...squad, durationMinutes: duration });
   const request: BookingRequest = {
     cafeId: data.id,
     tierId: tier.id,
     startsAt,
     durationMinutes: duration,
-    seatCount: seats,
+    ...squad,
   };
 
   const holdSeats = async () => {
@@ -144,8 +160,8 @@ export default function ReviewScreen() {
         kind={tier.kind}
         startsAt={startsAt}
         endsAt={endsAt}
-        seatCount={seats}
-        hourlyRatePaise={tier.hourlyRatePaise}
+        squad={squad}
+        rates={tier}
         totalPaise={price.totalPaise}
       />
       {notice === null ? null : (

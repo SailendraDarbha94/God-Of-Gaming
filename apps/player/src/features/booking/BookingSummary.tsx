@@ -1,15 +1,18 @@
 import {
   STATION_KIND_LABELS,
   formatPaise,
+  formatSquad,
   type IsoInstant,
   type Paise,
+  type Squad,
   type StationKind,
+  type StationRates,
 } from '@gog/domain';
 import { StyleSheet, View } from 'react-native';
 
 import { Card } from '../../components/Card';
 import { Text } from '../../components/Text';
-import { formatRatePerHour, formatSeats, formatSession } from '../../lib/format';
+import { formatSession, formatSquadRate } from '../../lib/format';
 import { spacing } from '../../lib/theme';
 import { BOOKING_CODE_LABEL } from './copy';
 
@@ -21,8 +24,8 @@ export interface BookingSummaryProps {
   kind: StationKind;
   startsAt: IsoInstant;
   endsAt: IsoInstant;
-  seatCount: number;
-  hourlyRatePaise: Paise;
+  squad: Squad;
+  rates: StationRates;
   totalPaise: Paise;
   /** Station labels once seats are allocated; absent on the review step. */
   seatLabels?: string[];
@@ -36,8 +39,8 @@ export function BookingSummary({
   kind,
   startsAt,
   endsAt,
-  seatCount,
-  hourlyRatePaise,
+  squad,
+  rates,
   totalPaise,
   seatLabels,
 }: BookingSummaryProps) {
@@ -56,11 +59,11 @@ export function BookingSummary({
       <Row label="Cafe" value={cafeName} />
       <Row label="Station" value={`${tierName} · ${STATION_KIND_LABELS[kind]}`} />
       <Row label="When" value={formatSession(startsAt, endsAt)} />
-      <Row label="Seats" value={formatSeats(seatCount)} />
+      <Row label={squad.playerCount === null ? 'Seats' : 'Players'} value={formatSquad(squad)} />
       {seatLabels === undefined || seatLabels.length === 0 ? null : (
         <Row label="Assigned" value={seatLabels.join(', ')} />
       )}
-      <Row label="Rate" value={`${formatRatePerHour(hourlyRatePaise)} per seat`} />
+      <Row label="Rate" value={formatSquadRate(rates, squad)} />
       <View style={styles.total}>
         <Text variant="subheading">Total</Text>
         <Text variant="heading" tone="accent">

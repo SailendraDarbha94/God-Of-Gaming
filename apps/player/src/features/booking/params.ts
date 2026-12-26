@@ -12,6 +12,8 @@ export const ReviewParams = BookStepParams.extend({
   startsAt: IsoInstant,
   duration: z.coerce.number().int().positive(),
   seats: z.coerce.number().int().positive(),
+  /** Only where the price depends on it. */
+  players: z.coerce.number().int().positive().optional(),
 });
 
 /** `booking/[id]`; `quoted` is the total the review step showed when it differs from the hold's. */

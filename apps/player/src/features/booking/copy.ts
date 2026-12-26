@@ -7,22 +7,26 @@ import {
   type BookingStatus,
   type Minutes,
   type Paise,
+  type Squad,
+  type StationRates,
 } from '@gog/domain';
 
-import { formatDuration, formatRatePerHour } from '../../lib/format';
+import { formatDuration, formatSquadRate } from '../../lib/format';
 
 /** User-facing copy for each business failure of the booking flow (spec 06 §Errors). */
 export const BOOKING_ERROR_COPY: Readonly<Record<BookingErrorCode, string>> = {
   auth_required: 'Sign in to hold seats.',
   invalid_request: startRuleMessage(BOOKING_RULES.minLeadMinutes),
   outside_hours: 'The cafe is closed for part of that time. Pick another slot.',
-  not_enough_seats: 'Not enough free seats at that time. Try fewer seats or another slot.',
+  not_enough_seats: 'Not enough stations are free at that time. Try fewer, or another slot.',
   // seat_conflict is retried once by the data layer; this shows only when the retry failed too.
   seat_conflict: 'Those seats were just taken, pick another time.',
   cafe_not_bookable: 'This cafe is not taking app bookings.',
   not_found: 'We could not find that booking.',
   invalid_state: 'This booking can no longer be changed.',
   limit_reached: `You already have ${BOOKING_RULES.maxLiveHolds} holds or ${BOOKING_RULES.maxUpcomingBookings} upcoming bookings. Confirm or cancel one to hold more.`,
+  no_rate_for_players:
+    'The cafe has changed how it prices these stations. Go back and choose your squad again.',
   unknown: 'Something went wrong. Please try again.',
 };
 
@@ -67,6 +71,9 @@ export const CANCEL_CONFIRMATION = {
 } as const;
 
 /** Shown on the hold screen when the rate changed between the review step and the hold. */
-export function rateChangedNotice(quotedPaise: Paise, booking: Booking): string {
-  return `The rate changed while you were choosing: this hold is ${formatPaise(booking.totalPaise)} at ${formatRatePerHour(booking.hourlyRatePaise)} per seat, not the ${formatPaise(quotedPaise)} you saw.`;
+export function rateChangedNotice(
+  quotedPaise: Paise,
+  booking: Pick<Booking, 'totalPaise'> & Squad & StationRates,
+): string {
+  return `The rate changed while you were choosing: this hold is ${formatPaise(booking.totalPaise)} (${formatSquadRate(booking, booking)}), not the ${formatPaise(quotedPaise)} you saw.`;
 }

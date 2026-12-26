@@ -1,5 +1,4 @@
 import {
-  BOOKING_RULES,
   effectiveLeadMinutes,
   type Cafe,
   type IsoInstant,
@@ -19,17 +18,18 @@ import {
   type DayOption,
   type SlotOption,
 } from './slots';
+import { squadFor, type SquadDraft, type SquadRequest } from './squad';
 
 const DEFAULT_DURATION_MINUTES: Minutes = 60;
-const DEFAULT_SEAT_COUNT = 1;
+const DEFAULT_SQUAD: SquadRequest = { players: 1, seats: 1 };
 
 export interface BookingDraftState {
   durationMinutes: Minutes;
   setDurationMinutes: (minutes: Minutes) => void;
-  seatCount: number;
+  /** Null while there is no tier to fit it to. */
+  squad: SquadDraft | null;
+  setPlayerCount: (players: number) => void;
   setSeatCount: (seats: number) => void;
-  /** The squad limit for this tier: the booking rule or the stations the cafe pledges, whichever is lower. */
-  maxSeats: number;
   days: DayOption[];
   /** The chosen opening day, falling back to the first available one. */
   day: LocalDate | null;
@@ -38,46 +38,42 @@ export interface BookingDraftState {
   slots: SlotOption[];
   /** How many starts the domain predicts for the day, for the loading grid. */
   expectedSlotCount: number;
-  /** The chosen start, only while it is still selectable with the current seats and duration. */
+  /** The chosen start, only while it is still selectable with the current squad and duration. */
   selectedSlot: SlotOption | null;
   setStartsAt: (startsAt: IsoInstant) => void;
 }
 
 /**
- * Step 1 of the booking flow as state: day, duration, seats and the chosen start, with every
+ * Step 1 of the booking flow as state: day, duration, squad and the chosen start, with every
  * derived value recomputed from the domain rules so the screen only lays things out. "Now" is
  * state refreshed on a timer, so the day list and the slot grid agree on it and both move on when
  * the screen stays open past a closing time or past midnight.
  */
 export function useBookingDraft(cafe: Cafe | null, tier: StationTier | null): BookingDraftState {
   const [durationMinutes, setDurationMinutes] = useState<Minutes>(DEFAULT_DURATION_MINUTES);
-  const [requestedSeats, setSeatCount] = useState(DEFAULT_SEAT_COUNT);
+  const [requested, setRequested] = useState(DEFAULT_SQUAD);
   const [chosenDay, setDay] = useState<LocalDate | null>(null);
   const [startsAt, setStartsAt] = useState<IsoInstant | null>(null);
   const now = useNow();
 
-  // A squad cannot outnumber what the app may sell; clamping beats greying out every slot.
-  const maxSeats =
-    tier === null
-      ? BOOKING_RULES.maxSeats
-      : Math.max(
-          BOOKING_RULES.minSeats,
-          Math.min(BOOKING_RULES.maxSeats, tier.bookableStationCount),
-        );
-  const seatCount = Math.min(requestedSeats, maxSeats);
+  const squad = useMemo(
+    () => (tier === null ? null : squadFor(tier, requested)),
+    [tier, requested],
+  );
 
   const draft = useMemo<BookingDraft | null>(
     () =>
-      cafe === null || tier === null
+      cafe === null || tier === null || squad === null
         ? null
         : {
             cafeId: cafe.id,
             tierId: tier.id,
             durationMinutes,
-            seatCount,
+            seatCount: squad.seatCount,
+            playerCount: squad.playerCount,
             minLeadMinutes: effectiveLeadMinutes(cafe),
           },
-    [cafe, tier, durationMinutes, seatCount],
+    [cafe, tier, durationMinutes, squad],
   );
 
   const days = useMemo(
@@ -106,9 +102,13 @@ export function useBookingDraft(cafe: Cafe | null, tier: StationTier | null): Bo
   return {
     durationMinutes,
     setDurationMinutes,
-    seatCount,
-    setSeatCount,
-    maxSeats,
+    squad,
+    setPlayerCount: (players) => {
+      setRequested((previous) => ({ ...previous, players }));
+    },
+    setSeatCount: (seats) => {
+      setRequested((previous) => ({ ...previous, seats }));
+    },
     days,
     day,
     setDay,

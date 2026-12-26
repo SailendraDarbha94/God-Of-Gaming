@@ -19,6 +19,7 @@ function draft(overrides: Partial<BookingDraft> = {}): BookingDraft {
     tierId: TIER_ID,
     durationMinutes: 60,
     seatCount: 1,
+    playerCount: null,
     minLeadMinutes: 5,
     ...overrides,
   };

@@ -1,56 +1,55 @@
-import { BOOKING_RULES } from '@gog/domain';
+import { formatCount } from '@gog/domain';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '../../components/Text';
-import { formatSeats, formatStations } from '../../lib/format';
 import { colors, radii, spacing, touchTarget } from '../../lib/theme';
 
-export interface SeatStepperProps {
+export interface CountStepperProps {
+  /** What is counted, in the singular. */
+  noun: 'seat' | 'player' | 'station';
   value: number;
-  /** The upper bound for this tier: the booking rule or the stations the cafe pledges, whichever is lower. */
+  min: number;
   max: number;
-  onChange: (seats: number) => void;
+  onChange: (value: number) => void;
+  /** Why it goes no further, under the stepper. */
+  note?: string | null;
 }
 
-/** Squad size, 1 to 10 (spec 02 §Constants), never more than the app may sell of the tier. */
-export function SeatStepper({ value, max, onChange }: SeatStepperProps) {
-  const canDecrement = value > BOOKING_RULES.minSeats;
-  const canIncrement = value < max;
-  const cappedByTier = max < BOOKING_RULES.maxSeats && value >= max;
-
+/** A number of seats, players or stations, one step at a time. */
+export function CountStepper({ noun, value, min, max, onChange, note = null }: CountStepperProps) {
   return (
     <View style={styles.root}>
       <View
         accessibilityRole="adjustable"
-        accessibilityLabel="Seats"
-        accessibilityValue={{ text: formatSeats(value) }}
+        accessibilityLabel={`Number of ${noun}s`}
+        accessibilityValue={{ text: formatCount(value, noun) }}
         style={styles.stepper}
       >
         <StepButton
           label="−"
-          accessibilityLabel="One seat fewer"
-          disabled={!canDecrement}
+          accessibilityLabel={`One ${noun} fewer`}
+          disabled={value <= min}
           onPress={() => {
             onChange(value - 1);
           }}
         />
         <Text variant="subheading" style={styles.value}>
-          {formatSeats(value)}
+          {formatCount(value, noun)}
         </Text>
         <StepButton
           label="+"
-          accessibilityLabel="One seat more"
-          disabled={!canIncrement}
+          accessibilityLabel={`One ${noun} more`}
+          disabled={value >= max}
           onPress={() => {
             onChange(value + 1);
           }}
         />
       </View>
-      {cappedByTier ? (
+      {note === null ? null : (
         <Text variant="caption" tone="muted">
-          The app sells {formatStations(max)} of this tier.
+          {note}
         </Text>
-      ) : null}
+      )}
     </View>
   );
 }

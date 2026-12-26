@@ -1,4 +1,4 @@
-import { effectiveLeadMinutes } from '@gog/domain';
+import { effectiveLeadMinutes, formatCount, formatRateCard, formatTierRate } from '@gog/domain';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -12,13 +12,13 @@ import { Text } from '../../../src/components/Text';
 import { DayPicker } from '../../../src/features/booking/DayPicker';
 import { DurationPicker } from '../../../src/features/booking/DurationPicker';
 import { BookStepParams } from '../../../src/features/booking/params';
-import { SeatStepper } from '../../../src/features/booking/SeatStepper';
 import { SlotGrid } from '../../../src/features/booking/SlotGrid';
 import { SlotGridSkeleton } from '../../../src/features/booking/SlotGridSkeleton';
+import { SquadPicker } from '../../../src/features/booking/SquadPicker';
 import { useBookingDraft } from '../../../src/features/booking/useBookingDraft';
 import { isTierBookable } from '../../../src/features/catalog/bookability';
 import { useCafe } from '../../../src/features/catalog/queries';
-import { formatDuration, formatRatePerHour, formatSeats } from '../../../src/lib/format';
+import { formatDuration } from '../../../src/lib/format';
 import { useRouteParams } from '../../../src/lib/params';
 import { spacing } from '../../../src/lib/theme';
 
@@ -99,10 +99,13 @@ export default function BookStepScreen() {
       </Screen>
     );
   }
-  const { day, selectedSlot, availability } = draft;
+  const { day, selectedSlot, availability, squad } = draft;
+
+  const rateCard = formatRateCard(tier);
+  const noun = rateCard === null ? 'seat' : 'station';
 
   const continueToReview = () => {
-    if (selectedSlot === null) {
+    if (selectedSlot === null || squad === null) {
       return;
     }
     router.push({
@@ -112,7 +115,8 @@ export default function BookStepScreen() {
         cafe: data.slug,
         startsAt: selectedSlot.startsAt,
         duration: draft.durationMinutes,
-        seats: draft.seatCount,
+        seats: squad.seatCount,
+        ...(squad.playerCount === null ? {} : { players: squad.playerCount }),
       },
     });
   };
@@ -121,8 +125,14 @@ export default function BookStepScreen() {
     <Screen scroll>
       <Text variant="heading">{tier.name}</Text>
       <Text tone="muted">
-        {data.name} · {formatRatePerHour(tier.hourlyRatePaise)} per seat
+        {data.name} ·{' '}
+        {rateCard === null ? `${formatTierRate(tier)} per seat` : formatTierRate(tier)}
       </Text>
+      {rateCard === null ? null : (
+        <Text variant="caption" tone="muted">
+          {rateCard}
+        </Text>
+      )}
 
       <Section title="Day">
         {draft.days.length === 0 ? (
@@ -136,9 +146,14 @@ export default function BookStepScreen() {
         <DurationPicker value={draft.durationMinutes} onChange={draft.setDurationMinutes} />
       </Section>
 
-      <Section title="Seats">
-        <SeatStepper value={draft.seatCount} max={draft.maxSeats} onChange={draft.setSeatCount} />
-      </Section>
+      {squad === null ? null : (
+        <SquadPicker
+          rates={tier}
+          squad={squad}
+          onChangePlayers={draft.setPlayerCount}
+          onChangeSeats={draft.setSeatCount}
+        />
+      )}
 
       <Section title="Start time">
         <Text variant="caption" tone="muted" style={styles.lead}>
@@ -157,9 +172,10 @@ export default function BookStepScreen() {
           <Text tone="muted">No slots left on this day. Try another day or a shorter session.</Text>
         ) : (
           <View style={styles.slots}>
-            {draft.slots.some((slot) => slot.selectable) ? null : (
+            {squad === null || draft.slots.some((slot) => slot.selectable) ? null : (
               <Text tone="muted">
-                No start has {formatSeats(draft.seatCount)} free. Try fewer seats or another day.
+                No start has {formatCount(squad.seatCount, noun)} free. Try fewer {noun}s or another
+                day.
               </Text>
             )}
             <SlotGrid
