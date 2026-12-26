@@ -14,8 +14,8 @@ A booking aggregator for gaming cafes in India, starting in Bengaluru. Players f
 
 ## Facts from the research that shape the code
 
-- Players book as squads. Group size is a first-class field (`seat_count`), and allocation picks several stations of one tier for one time range.
-- Cafes price by tier per hour (for example "Standard PC ₹80/hr", "Premium PC ₹120/hr", "PS5 ₹150/hr"). Prices differ across tiers inside one cafe, rarely across stations inside a tier.
+- Players book as squads. Group size is a first-class field (`seat_count`, and `player_count` where a console's price depends on how many share it), and allocation picks several stations of one tier for one time range.
+- Cafes price by tier per hour (for example "Standard PC ₹80/hr", "Premium PC ₹120/hr", "PS5 ₹150/hr"). Prices differ across tiers inside one cafe, rarely across stations inside a tier. Consoles often cost more the more players share one (ADR 0019).
 - Many cafes are open late or past midnight on weekends. Opening hours need an overnight flag.
 - Station kinds in the market: PC, PlayStation 5, Xbox, Nintendo Switch, VR, sim racing, plus a catch-all.
 - Competitors (Playo, District, BookMyShow) list some cafes as activities but do not sell seat-level availability for squads. Seat-level, squad-aware booking is the differentiator the code must make easy.

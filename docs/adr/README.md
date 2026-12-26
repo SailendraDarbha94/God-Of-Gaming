@@ -22,5 +22,6 @@ Each file records one decision that is hard to reverse or that a new contributor
 | [0016](0016-keeping-app-availability-true-at-the-counter.md)  | Keeping app availability true at the counter (amends 0005)             | Accepted                                                                           |
 | [0017](0017-cafes-see-bookings-not-players.md)                | Cafes see bookings, not players (amends 0011)                          | Accepted                                                                           |
 | [0018](0018-confirming-a-phone-clears-an-earlier-password.md) | Confirming a phone clears an earlier password (amends 0014)            | Accepted                                                                           |
+| [0019](0019-console-prices-by-number-of-players.md)           | Console prices by number of players                                    | Accepted                                                                           |
 
 To add one: copy the newest file, take the next number, set the status to Proposed, open a pull request. Set it to Accepted when merged.

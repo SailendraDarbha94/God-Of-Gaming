@@ -2,6 +2,21 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-26 — Iteration 2: console prices by the number of players
+
+Built before M4, as the founder decided on 26 December. It settles the console half of open decision 7; weekend prices stay open. [ADR 0019](../adr/0019-console-prices-by-number-of-players.md) has the reasons.
+
+- `supabase/migrations/20261117121810_group_rates.sql`, `…121820_create_booking_players.sql`, `…121830_listing_group_rates.sql` — a tier may state a price for 2, 3 and 4 players on one station; `create_booking` takes the number of players and answers `GG015` where the tier has no price for them; a booking keeps the prices and the number it was made with. The names sort between M3's migration and those planned for M4.
+- `packages/domain` — `pricing.ts` with the same rules, and `quote` over the stations. `perSeatPaise` is gone, since stations of one booking can cost different amounts; nothing outside the tests read it.
+- `packages/data` — the new fields in both implementations and the contract suites; two sample tiers with such prices (`08-sample-data.md`).
+- `apps/partner` — "Prices for more players" on a console's tier; the board, its banner and "Needs attention" say "3 players on 1 station".
+- `apps/player` — on such a tier the player picks players and then stations, and sees what each station costs before the total.
+- `apps/web` — "from ₹150/hr" and the price for each number of players in a cafe's table.
+- Both privacy pages — a cafe also sees how many are playing. They stay drafts.
+- `docs/spec/01` to `06`, `08` and `09`, `iteration-2/01-scope.md`, `03-database.md`, `04-packages.md`, `05-partner-app.md`, `06-verification.md`, `07-launch.md` (visit step 6 now asks for these prices, where it said not to pledge such a console), `08-sample-data.md` — the same.
+- Evidence (26 December): GameBiller's typical 1.8, 2.5 and 3.2 times the price for one, read again that day. All pgTAP files pass, 666 tests, and the contract suites pass on fixtures and against the pinned CLI's stack. The partner app's end-to-end tests pass, and its tier form, its board and the website's table were looked at in Chromium at 360 and 1,366 px.
+- Not done: the player app's screens were not run, on a phone or a simulator (`iteration-2/06-verification.md`). No real cafe's prices have been entered yet.
+
 ## 2026-12-26 — Iteration 2, M3: the counter board and the founder's list in the partner app
 
 The last of M3's parts: staff see a new booking and hear it, and the founder sees the ones that no cafe has noticed.

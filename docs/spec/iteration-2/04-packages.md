@@ -60,6 +60,7 @@ BLOCK_KIND_LABELS = {
 
 - `Cafe` gains `appBookingsEnabled: boolean`, `appNoticeMinutes: number` and `noShowGraceMinutes: number` (all `int`, the last two within `CAFE_BOOKING_RULES`).
 - `StationTier` gains `bookableStationCount: number` (active and pledged; `stationCount` keeps meaning active).
+- After M3 (ADR 0019): `StationTier` and `Booking` gain `groupRatesPaise: Paise[]`; `BookingRequest`, `Booking` and `PartnerBooking` gain `playerCount: number | null`; `PartnerTier` and `TierInput` gain `groupRatesPaise`; `BookingErrorCode` gains `no_rate_for_players` (`GG015`). `pricing.ts` holds the rules, `02-domain-model.md` the shapes; the blocks below are as planned on 16 November.
 - `isBookable(cafe)` becomes `cafe.status === 'live' && cafe.appBookingsEnabled && cafe.tiers.some(t => t.bookableStationCount > 0)`.
 - `Booking` gains `cafeCancelReason: string | null` (M5): set only for a booking the cafe cancelled, and only in rows read from `my_booking_details`; the three RPC results map it to `null`.
 - Invariant 2 of spec 02 (`totalPaise` equals the quote) is restated for `source = 'app'`; counter rows carry zero amounts and never reach a `Booking` anyway.

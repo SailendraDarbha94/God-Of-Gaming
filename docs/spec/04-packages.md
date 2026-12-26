@@ -52,7 +52,7 @@ See `02-domain-model.md`. Dependencies: `zod` only. Layout:
 src/
   index.ts            re-exports everything public
   scalars.ts  enums.ts  entities.ts  booking.ts  errors.ts  result.ts  constants.ts
-  time.ts  hours.ts  money.ts  slug.ts  counts.ts
+  time.ts  hours.ts  money.ts  slug.ts  counts.ts  pricing.ts
   partner.ts  partner-inputs.ts  counter.ts  listing-rules.ts  partner-errors.ts  phone.ts     iteration 2
   *.test.ts           colocated Vitest tests
 ```
@@ -93,7 +93,7 @@ src/
     index.ts                   barrel for the "./booking" export
     repository.ts              interface BookingRepository
     supabase-booking.ts        rpc('get_availability'), rpc('create_booking'), rpc('confirm_booking'), rpc('cancel_booking'),
-                               from('my_booking_details') for listMine; maps PostgrestError.code GG001..GG009 → BookingError
+                               from('my_booking_details') for listMine; maps PostgrestError.code GG001..GG009 and GG015 → BookingError
     fixture-booking.ts         in-memory holds: honours station counts, overlaps, expiry, the per-account caps and the cafe's own
                                rules (switch, notice, closures, pledged stations); deterministic ids
     availability-request.ts    parseAvailabilityRequest — the shape and positivity check both implementations run first, so a
@@ -161,7 +161,7 @@ Catalog queries: `getCafe` selects `tiers:station_tiers(*, stations(id, is_app_b
 
 Booking queries: `listMine` = `from('my_booking_details').select('*').order('starts_at', { ascending: false }).order('created_at', { ascending: false })` (the fixture sorts the same two keys, so a re-held slot lists the newer hold first on both). `my_booking_details` is `booking_details` filtered to `auth.uid()` by the view itself, on top of the booker-only `bookings` policy, so a cafe member's "My bookings" never lists another player's booking at their cafe (ADR 0015). One mapper `toBooking(row)` builds `cafe: { id: cafe_id, slug: cafe_slug, name: cafe_name }`, `tier: { id: tier_id, name: tier_name, kind: tier_kind }`, `hourlyRatePaise` from `hourly_rate_paise` and `seats` from the `seats` jsonb, and is reused for the results of `create_booking`, `confirm_booking` and `cancel_booking`, which return `booking_details` rows (no second fetch after a hold, confirm or cancel). Never embed `cafes`, `station_tiers` or `stations` from `bookings`: those embeds are filtered by their own RLS policies (`status = 'live'`, `is_active and parent cafe is live`), so the first paused cafe or retired station would turn the refs into `null` and the Zod mapper would reject the row.
 
-`mapPostgrestError`: `GG001`–`GG009` as tabled in `03-database.md` (`GG009` → `limit_reached`); `42501`, `PGRST301`, `PGRST302`, `PGRST303` → `auth_required` (an unauthenticated call to a function granted to `authenticated` only is a `42501` permission error, not `GG001`); `PGRST116` → `not_found`; anything else → `unknown`, keeping the `PostgrestError` as `cause`. `retryable` is true only for `seat_conflict`. A fetch that never got a response (postgrest-js reports `code: ''`, status 0) is a `DataError('transport')` from every method, never a `BookingError('unknown')`.
+`mapPostgrestError`: `GG001`–`GG009` as tabled in `03-database.md` (`GG009` → `limit_reached`), and `GG015` → `no_rate_for_players`; `42501`, `PGRST301`, `PGRST302`, `PGRST303` → `auth_required` (an unauthenticated call to a function granted to `authenticated` only is a `42501` permission error, not `GG001`); `PGRST116` → `not_found`; anything else → `unknown`, keeping the `PostgrestError` as `cause`. `retryable` is true only for `seat_conflict`. A fetch that never got a response (postgrest-js reports `code: ''`, status 0) is a `DataError('transport')` from every method, never a `BookingError('unknown')`.
 
 Auth: `AuthSession = { userId: Uuid; phone: string | null; expiresAt: IsoInstant | null }` (phone as digits without `+`, like `profiles.phone`); `verifyOtp(phone, token): Promise<AuthSession>`, `getSession(): Promise<AuthSession | null>`, `onAuthStateChange(listener: (session: AuthSession | null) => void): () => void`. Auth failures are `DataError` with code `auth` (`transport` when GoTrue was unreachable). The fixture gateway accepts the OTP `123456` for any phone and shares its session with the fixture booking repository, which throws `auth_required` from `createHold`, `confirm` and `cancel` when signed out and returns `[]` from `listMine` (RLS returns zero rows, not an error).
 
