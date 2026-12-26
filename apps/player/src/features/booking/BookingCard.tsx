@@ -12,7 +12,7 @@ import { Card } from '../../components/Card';
 import { Text } from '../../components/Text';
 import { formatSession } from '../../lib/format';
 import { spacing } from '../../lib/theme';
-import { BOOKING_CANCEL_LABELS, BOOKING_CODE_LABEL } from './copy';
+import { BOOKING_CANCEL_LABELS, BOOKING_CODE_LABEL, cancelledByCafe } from './copy';
 import { isCancellable } from './history';
 import { StatusBadge } from './StatusBadge';
 
@@ -34,6 +34,7 @@ export function BookingCard({
   cancelling = false,
 }: BookingCardProps) {
   const status = effectiveStatus(booking, now);
+  const cafeCancelled = cancelledByCafe(booking);
   const cancellable = onCancel !== undefined && isCancellable(booking, now);
 
   return (
@@ -55,6 +56,7 @@ export function BookingCard({
         <Text variant="caption" tone="muted">
           {formatSquad(booking)} · {BOOKING_CODE_LABEL} {bookingCode(booking.id)}
         </Text>
+        {cafeCancelled === null ? null : <Text>{cafeCancelled}</Text>}
         {cancellable && (status === 'held' || status === 'confirmed') ? (
           <Button
             label={BOOKING_CANCEL_LABELS[status]}

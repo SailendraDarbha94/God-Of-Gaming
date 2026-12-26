@@ -17,12 +17,15 @@ import { confirmCancel } from '../../src/features/booking/confirmCancel';
 import {
   BOOKING_CANCEL_LABELS,
   bookingErrorMessage,
+  cancelledByCafe,
+  graceNotice,
   rateChangedNotice,
 } from '../../src/features/booking/copy';
 import { hasStarted } from '../../src/features/booking/history';
 import { BookingIdParams } from '../../src/features/booking/params';
 import { useBooking, useCancel, useConfirm } from '../../src/features/booking/queries';
 import { StatusBadge } from '../../src/features/booking/StatusBadge';
+import { useCafe } from '../../src/features/catalog/queries';
 import { clock, nowIso } from '../../src/lib/clock';
 import { useRouteParams } from '../../src/lib/params';
 import { radii, spacing } from '../../src/lib/theme';
@@ -35,6 +38,7 @@ export default function BookingScreen() {
   const quoted = params.ok ? params.value.quoted : undefined;
   const { session, isRestoring } = useSession();
   const { query, booking } = useBooking(id, session !== null);
+  const cafe = useCafe(booking?.cafe.slug ?? null);
   const confirm = useConfirm();
   const cancel = useCancel();
   const [notice, setNotice] = useState<string | null>(null);
@@ -115,6 +119,10 @@ export default function BookingScreen() {
       ? rateChangedNotice(quoted, booking)
       : null;
 
+  const cafeCancelled = cancelledByCafe(booking);
+  // The cafe comes from the catalog, so without a connection the sentence is missing, not wrong.
+  const grace = cafe.data ? graceNotice(booking, cafe.data.noShowGraceMinutes, now) : null;
+
   const onConfirm = () => {
     setNotice(null);
     confirm.mutate(booking.id, {
@@ -186,6 +194,18 @@ export default function BookingScreen() {
           />
         </View>
       ) : null}
+
+      {cafeCancelled === null ? null : (
+        <View style={styles.message}>
+          <Notice tone="error" message={cafeCancelled} />
+        </View>
+      )}
+
+      {grace === null ? null : (
+        <Text variant="caption" tone="muted" style={styles.message}>
+          {grace}
+        </Text>
+      )}
 
       <BookingSummary
         code={bookingCode(booking.id)}
