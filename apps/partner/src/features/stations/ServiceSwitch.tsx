@@ -56,6 +56,7 @@ export function ServiceSwitch({ cafe, station }: Props) {
         <BookingsInTheWay
           cafe={cafe}
           refusal={stationInTheWay(station.label)}
+          canMove
           isInTheWay={({ seats }) =>
             seats.some(
               ({ stationId, releasedAt }) => stationId === station.id && releasedAt === null,

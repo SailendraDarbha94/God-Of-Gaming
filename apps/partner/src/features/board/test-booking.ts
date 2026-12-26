@@ -5,6 +5,7 @@ import {
   type IsoInstant,
   type OpeningHours,
   type PartnerBooking,
+  type PartnerBookingSeat,
   type Uuid,
 } from '@gog/domain';
 
@@ -26,6 +27,18 @@ export const HOURS: OpeningHours[] = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
 
 export function idOf(n: number): Uuid {
   return `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+}
+
+/** Station 401 from 7 to 9 pm, still held. */
+export function seat(changes: Partial<PartnerBookingSeat> = {}): PartnerBookingSeat {
+  return {
+    stationId: idOf(401),
+    stationLabel: 'PS5-01',
+    startsAt: at(19),
+    endsAt: at(21),
+    releasedAt: null,
+    ...changes,
+  };
 }
 
 /** A confirmed app booking on station 401 from 7 to 9 pm that nobody has marked as seen. */
@@ -54,7 +67,7 @@ export function booking(n: number, changes: Partial<PartnerBooking> = {}): Partn
     closedAt: null,
     cancelReason: null,
     noShowGraceMinutes: 15,
-    seats: [{ stationId: idOf(401), stationLabel: 'PS5-01', startsAt, endsAt, releasedAt: null }],
+    seats: [seat({ startsAt, endsAt })],
     ...changes,
   };
 }

@@ -7,6 +7,7 @@ import {
   type LocalDate,
   type OpeningHours,
   type PartnerBooking,
+  type PartnerBookingSeat,
   type PartnerCafe,
   type PartnerTier,
   type Station,
@@ -48,6 +49,17 @@ export function isTakingUp(booking: PartnerBooking, now: IsoInstant): boolean {
   return status === 'held' || status === 'confirmed';
 }
 
+/**
+ * The seats that say where a booking is: the ones that keep their station, or the ones it had last. A
+ * squad that moved while it played left the others earlier.
+ */
+export function currentSeats({ seats }: PartnerBooking): PartnerBookingSeat[] {
+  const releasedMs = ({ releasedAt }: PartnerBookingSeat) =>
+    releasedAt === null ? Infinity : Date.parse(releasedAt);
+  const last = Math.max(...seats.map(releasedMs));
+  return seats.filter((seat) => releasedMs(seat) === last);
+}
+
 /** The floor as it is at `now`: every station of the cafe, what is on it and what comes next. */
 export function floorOf(
   { tiers, hours }: Pick<PartnerCafe, 'tiers' | 'hours'>,
@@ -61,7 +73,15 @@ export function floorOf(
     .flatMap((booking) =>
       booking.seats
         .filter((seat) => seat.releasedAt === null && Date.parse(seat.endsAt) > nowMs)
-        .map(({ stationId, startsAt, endsAt }) => ({ stationId, booking, startsAt, endsAt })),
+        .map(({ stationId, startsAt, endsAt }) => ({
+          stationId,
+          booking,
+          // Only a move while the squad plays starts a seat after its booking, and always in the past,
+          // though the board's clock, which ticks, may not have reached that second yet.
+          startsAt:
+            Date.parse(startsAt) > Date.parse(booking.startsAt) ? booking.startsAt : startsAt,
+          endsAt,
+        })),
     )
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 
@@ -103,6 +123,30 @@ export function isTakenDuring(
           Date.parse(seat.endsAt) > Date.parse(startsAt),
       ),
   );
+}
+
+export interface MoveTarget {
+  station: Station;
+  /** Whether something is on it in the time that is left. */
+  isTaken: boolean;
+}
+
+/**
+ * The stations a seat of a booking can move to: those of its tier in service that the booking was not on
+ * before, because the database refuses to go back to one.
+ */
+export function stationsToMoveTo(
+  { tiers }: Pick<PartnerCafe, 'tiers'>,
+  { tier, seats }: PartnerBooking,
+  { startsAt, endsAt }: PartnerBookingSeat,
+  others: readonly PartnerBooking[],
+  now: IsoInstant,
+): MoveTarget[] {
+  const span = { startsAt: Date.parse(startsAt) < Date.parse(now) ? now : startsAt, endsAt };
+  const stations = tiers.find(({ id }) => id === tier.id)?.stations ?? [];
+  return stations
+    .filter(({ id, isActive }) => isActive && !seats.some(({ stationId }) => stationId === id))
+    .map((station) => ({ station, isTaken: isTakenDuring(others, station.id, span, now) }));
 }
 
 /**

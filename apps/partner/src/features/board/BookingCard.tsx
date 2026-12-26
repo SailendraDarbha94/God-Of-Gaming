@@ -4,7 +4,7 @@ import {
   formatIstDate,
   formatSquad,
   isUnacknowledged,
-  type IsoInstant,
+  type CounterAction,
   type PartnerBooking,
 } from '@gog/domain';
 
@@ -12,25 +12,25 @@ import { useRef } from 'react';
 
 import { Badge } from '@/components/Badge';
 
-import { BookingActions } from './BookingActions';
-import { bookingName, copy, formatSpan, listedTotal, statusLabel } from './copy';
+import { BookingActions, type CounterContext } from './BookingActions';
+import { bookingName, copy, formatSpan, listedTotal, stationList, statusLabel } from './copy';
 import { isTakingUp } from './floor';
-import type { Acknowledging } from './SeenButton';
 
-interface Props {
+interface Props extends CounterContext {
   booking: PartnerBooking;
-  now: IsoInstant;
   /** Where nothing around the card says which day it is on. */
   isDated?: boolean;
-  acknowledging: Acknowledging | null;
+  /** The only buttons it has, where the screen is about one thing. */
+  only?: readonly CounterAction[];
   /** After a change to it; left out where the card stays and says what became of it. */
   onDone?: () => void;
 }
 
 /** A booking or a counter block. Nothing on it says who the player is (ADR 0017). */
-export function BookingCard({ booking, now, isDated = false, acknowledging, onDone }: Props) {
+export function BookingCard({ booking, isDated = false, only, onDone, ...counter }: Props) {
   const card = useRef<HTMLLIElement>(null);
-  const { source, tier, seats, note, startsAt } = booking;
+  const { now } = counter;
+  const { source, tier, note, startsAt } = booking;
   const isNew = isUnacknowledged(booking, now);
   const status = statusLabel(booking, now);
   const isOver = !isTakingUp(booking, now) || Date.parse(booking.endsAt) <= Date.parse(now);
@@ -53,16 +53,15 @@ export function BookingCard({ booking, now, isDated = false, acknowledging, onDo
           {formatSpan(booking)}
         </p>
         <p className="text-muted text-sm">
-          {tier.name} · {seats.map(({ stationLabel }) => stationLabel).join(', ')} ·{' '}
-          {formatSquad(booking)}
+          {tier.name} · {stationList(booking)} · {formatSquad(booking)}
         </p>
         {source === 'app' ? <p className="text-muted text-sm">{listedTotal(booking)}</p> : null}
         {note === null ? null : <p className="text-sm">{note}</p>}
       </div>
       <BookingActions
         booking={booking}
-        now={now}
-        acknowledging={acknowledging}
+        {...counter}
+        only={only}
         onDone={onDone ?? (() => card.current?.focus({ preventScroll: true }))}
       />
     </li>
@@ -87,7 +86,7 @@ export function BookingCards({
 export function SearchResults({
   found,
   ...card
-}: Pick<Props, 'now' | 'acknowledging'> & { found: readonly PartnerBooking[] }) {
+}: CounterContext & { found: readonly PartnerBooking[] }) {
   return (
     <section aria-label={copy.searchResults}>
       {found.length === 0 ? (

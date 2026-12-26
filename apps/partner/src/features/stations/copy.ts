@@ -55,7 +55,7 @@ export function groupRateLabel(index: number): string {
 
 /** Why a station stays in service. */
 export function stationInTheWay(label: string): string {
-  return `App bookings are on ${label}, so it stays in service. Cancel them, or wait until they are over.`;
+  return `App bookings are on ${label}, so it stays in service. Move or cancel them, or wait until they are over.`;
 }
 
 export function stationsAdded(count: number): string {

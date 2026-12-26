@@ -94,9 +94,10 @@ export function FloorView({ cafe, bookings, now, acknowledging }: Props) {
         return (
           <StationSheet
             cafe={cafe}
-            onFloor={onFloor}
+            others={bookings}
             now={now}
             acknowledging={acknowledging}
+            onFloor={onFloor}
             onBlock={() => {
               setOpened({ sheet: 'block', stationId });
             }}

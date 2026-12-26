@@ -1,26 +1,21 @@
 'use client';
 
-import type { IsoInstant, PartnerCafe } from '@gog/domain';
-
 import { Sheet } from '@/components/Sheet';
 import { ServiceSwitch } from '@/features/stations/ServiceSwitch';
 
+import type { CounterContext } from './BookingActions';
 import { BookingCard } from './BookingCard';
 import { copy, nextUp, stationState } from './copy';
 import type { FloorStation } from './floor';
-import type { Acknowledging } from './SeenButton';
 
-interface Props {
-  cafe: PartnerCafe;
+interface Props extends CounterContext {
   onFloor: FloorStation;
-  now: IsoInstant;
-  acknowledging: Acknowledging | null;
   onBlock: () => void;
   onClose: () => void;
 }
 
 /** All that can be done with one station: what is on it now, a block, and out of service. */
-export function StationSheet({ cafe, onFloor, now, acknowledging, onBlock, onClose }: Props) {
+export function StationSheet({ onFloor, onBlock, onClose, ...counter }: Props) {
   const { station, state, next } = onFloor;
   return (
     <Sheet
@@ -37,12 +32,7 @@ export function StationSheet({ cafe, onFloor, now, acknowledging, onBlock, onClo
       <div className="grid gap-4">
         {state.kind === 'in_use' ? (
           <ul>
-            <BookingCard
-              booking={state.by.booking}
-              now={now}
-              acknowledging={acknowledging}
-              onDone={onClose}
-            />
+            <BookingCard booking={state.by.booking} {...counter} onDone={onClose} />
           </ul>
         ) : null}
         {station.isActive ? (
@@ -50,7 +40,7 @@ export function StationSheet({ cafe, onFloor, now, acknowledging, onBlock, onClo
             {copy.block}
           </button>
         ) : null}
-        <ServiceSwitch cafe={cafe} station={station} />
+        <ServiceSwitch cafe={counter.cafe} station={station} />
       </div>
     </Sheet>
   );

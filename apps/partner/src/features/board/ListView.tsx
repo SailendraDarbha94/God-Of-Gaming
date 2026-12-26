@@ -1,15 +1,13 @@
-import { formatIstDate, istToInstant, type IsoInstant } from '@gog/domain';
+import { formatIstDate, istToInstant } from '@gog/domain';
 
+import type { CounterContext } from './BookingActions';
 import { BookingCards } from './BookingCard';
 import { copy } from './copy';
 import type { BoardDay } from './floor';
-import type { Acknowledging } from './SeenButton';
 
-interface Props {
+interface Props extends CounterContext {
   /** Today first, then only the days that have something on them. */
   days: BoardDay[];
-  now: IsoInstant;
-  acknowledging: Acknowledging | null;
 }
 
 /** Bookings and blocks in start order, day by day. */
