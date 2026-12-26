@@ -205,7 +205,8 @@ export default function config(phase: string): NextConfig {
     { key: 'X-Content-Type-Options', value: 'nosniff' },
     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
     { key: 'X-Frame-Options', value: 'DENY' },
-    // geolocation for "Use my location" on the listing; camera stays off unless M6 needs it.
+    // geolocation for "Use my location" on the listing. "Take a photo" opens the phone's own camera
+    // through a file input; `camera` is about `getUserMedia`, which nothing here uses.
     { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self)' },
     // Nothing here is for search engines (ADR 0013); robots.ts and the root metadata say so too.
     { key: 'X-Robots-Tag', value: 'noindex, nofollow' },

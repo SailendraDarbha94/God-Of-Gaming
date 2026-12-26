@@ -5,6 +5,7 @@ export const copy = {
   title: 'Listing',
   lead: 'What players see on the website and in the app.',
   readOnly: 'Staff can read this. Ask an owner to change it.',
+  changePhotos: 'Add or change photos',
   detailsTitle: 'Details',
   name: 'Cafe name',
   area: 'Area',
