@@ -1,6 +1,6 @@
 -- 001: the schema exists as docs/spec/03-database.md describes it.
 begin;
-select plan(163);
+select plan(173);
 
 -- Enums
 select has_enum('public', 'station_kind', 'enum station_kind exists');
@@ -31,7 +31,7 @@ select columns_are(
     'id', 'cafe_id', 'cafe_name', 'tier_id', 'tier_name', 'tier_kind', 'source', 'block_kind', 'note',
     'status', 'starts_at', 'ends_at', 'seat_count', 'hourly_rate_paise', 'total_paise', 'hold_expires_at',
     'created_at', 'acknowledged_at', 'checked_in_at', 'closed_at', 'cancel_reason',
-    'no_show_grace_minutes', 'seats'
+    'no_show_grace_minutes', 'seats', 'player_count'
   ],
   'partner_booking_details has the counter''s columns and nothing that says who the player is'
 );
@@ -101,8 +101,8 @@ select ok(
 from (values
   ('anon',          'public.expire_holds()',                                              false),
   ('authenticated', 'public.expire_holds()',                                              false),
-  ('anon',          'public.create_booking(uuid, uuid, timestamptz, integer, integer)',    false),
-  ('authenticated', 'public.create_booking(uuid, uuid, timestamptz, integer, integer)',    true),
+  ('anon',          'public.create_booking(uuid, uuid, timestamptz, integer, integer, integer)',    false),
+  ('authenticated', 'public.create_booking(uuid, uuid, timestamptz, integer, integer, integer)',    true),
   ('anon',          'public.confirm_booking(uuid)',                                       false),
   ('authenticated', 'public.confirm_booking(uuid)',                                       true),
   ('anon',          'public.cancel_booking(uuid)',                                        false),
@@ -158,8 +158,8 @@ from (values
   ('authenticated', 'public.operator_set_cafe_slug(uuid, text)', true),
   ('anon',          'public.update_cafe_details(uuid, text, uuid, text, double precision, double precision, text, text[], text, text)', false),
   ('authenticated', 'public.update_cafe_details(uuid, text, uuid, text, double precision, double precision, text, text[], text, text)', true),
-  ('anon',          'public.save_station_tier(uuid, public.station_kind, text, integer, jsonb, smallint, uuid, text)', false),
-  ('authenticated', 'public.save_station_tier(uuid, public.station_kind, text, integer, jsonb, smallint, uuid, text)', true),
+  ('anon',          'public.save_station_tier(uuid, public.station_kind, text, integer, integer[], jsonb, smallint, uuid, text)', false),
+  ('authenticated', 'public.save_station_tier(uuid, public.station_kind, text, integer, integer[], jsonb, smallint, uuid, text)', true),
   ('anon',          'public.delete_station_tier(uuid)', false),
   ('authenticated', 'public.delete_station_tier(uuid)', true),
   ('anon',          'public.add_stations(uuid, text[])', false),
@@ -261,7 +261,7 @@ select is(
     'add_stations(uuid,text[])',
     'cancel_booking(uuid)',
     'confirm_booking(uuid)',
-    'create_booking(uuid,uuid,timestamp with time zone,integer,integer)',
+    'create_booking(uuid,uuid,timestamp with time zone,integer,integer,integer)',
     'delete_station(uuid)',
     'delete_station_tier(uuid)',
     'get_availability(uuid,date,integer,integer)',
@@ -278,7 +278,7 @@ select is(
     'partner_cafes()',
     'remove_cafe_member(uuid,uuid)',
     'revoke_cafe_invite(uuid)',
-    'save_station_tier(uuid,station_kind,text,integer,jsonb,smallint,uuid,text)',
+    'save_station_tier(uuid,station_kind,text,integer,integer[],jsonb,smallint,uuid,text)',
     'set_cafe_games(uuid,uuid[])',
     'set_cafe_hours(uuid,jsonb)',
     'set_cafe_member_role(uuid,uuid,cafe_member_role)',
@@ -301,6 +301,30 @@ select lives_ok(
   $$update public.station_tiers set specs = '{"gpu": "RTX 4060", "room": "Closed room"}'
     where id = '00000000-0000-4000-8000-000000000311'$$,
   'flat specs with string values are accepted'
+);
+
+-- Group rates (ADR 0019). PS5 Lounge ...313 is at 15000 paise for one player.
+select throws_ok(
+  format('update public.station_tiers set group_rates_paise = %L where id = %L', rates, tier_id),
+  '23514', null, format('group rates %s are refused: %s', rates, why)
+)
+from (values
+  ('{27000}', '00000000-0000-4000-8000-000000000311', 'players do not share a PC'),
+  ('{14999}', '00000000-0000-4000-8000-000000000313', 'two players would cost less than one'),
+  ('{27000,26999}', '00000000-0000-4000-8000-000000000313', 'three would cost less than two'),
+  ('{27000,37500,37499}', '00000000-0000-4000-8000-000000000313', 'four would cost less than three'),
+  ('{27000,37500,48000,60000}', '00000000-0000-4000-8000-000000000313', 'a fifth player'),
+  ('{27000,null,48000}', '00000000-0000-4000-8000-000000000313', 'a gap'),
+  ('{{27000,37500}}', '00000000-0000-4000-8000-000000000313', 'a list of lists'),
+  ('[0:1]={27000,37500}', '00000000-0000-4000-8000-000000000313', 'a list that does not count from one')
+) as t (rates, tier_id, why);
+select throws_ok(
+  $$update public.station_tiers set hourly_rate_paise = 27001 where id = '00000000-0000-4000-8000-000000000313'$$,
+  '23514', null, 'the price for one player may not rise above that for two'
+);
+select lives_ok(
+  $$update public.station_tiers set group_rates_paise = '{15000}' where id = '00000000-0000-4000-8000-000000000313'$$,
+  'two players may cost as much as one'
 );
 
 select throws_ok(

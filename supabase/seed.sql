@@ -120,6 +120,13 @@ insert into public.station_tiers (id, cafe_id, kind, name, description, hourly_r
   ('00000000-0000-4000-8000-000000000361', '00000000-0000-4000-8000-000000000306', 'pc', 'Standard PC', 'Everyday competitive PCs on 165 Hz monitors.', 7500, '{"gpu": "RTX 4060", "refresh_rate": "165 Hz"}', 0),
   ('00000000-0000-4000-8000-000000000362', '00000000-0000-4000-8000-000000000306', 'pc', 'Stage PC', 'Ten PCs on the tournament stage, 360 Hz monitors.', 14000, '{"gpu": "RTX 5080", "refresh_rate": "360 Hz", "setting": "Tournament stage"}', 1);
 
+-- Prices by the number of players (ADR 0019): the rates for 2, 3 and 4 people on one console. The other
+-- console tiers keep one price, as some cafes do.
+update public.station_tiers set group_rates_paise = '{27000,37500,48000}'
+where id = '00000000-0000-4000-8000-000000000313'; -- Pixel Den, PS5 Lounge
+update public.station_tiers set group_rates_paise = '{15000,20000,25000}'
+where id = '00000000-0000-4000-8000-000000000353'; -- Side Quest, Switch Corner
+
 -- Stations: id 00000000-0000-4000-8000-00000003CTSS and label <prefix>-SS, SS = 01..count. Every
 -- station of the six live cafes is pledged to the app.
 

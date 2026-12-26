@@ -5,7 +5,7 @@
 -- Seed rows: Pixel Den ...301 (live) / Standard PC ...311, PS5 Lounge ...313; Level Up Lounge ...307
 -- (draft) / Standard PC ...371, PS5 ...372; Frame Rate ...302 (live).
 begin;
-select plan(195);
+select plan(207);
 
 create function pg_temp.ist_tomorrow(p_time time) returns timestamptz
 language sql stable as $$
@@ -60,7 +60,7 @@ insert into calls (name, sql, stranger, staff) values
   ('operator_create_cafe', $$select public.operator_create_cafe('new-cafe', 'New Cafe', '00000000-0000-4000-8000-000000000101', '1st Main', 12.93, 77.62)$$, 'GG010', 'GG010'),
   ('operator_set_cafe_slug', $$select public.operator_set_cafe_slug('00000000-0000-4000-8000-000000000307', 'level-up')$$, 'GG007', 'GG010'),
   ('update_cafe_details', $$select public.update_cafe_details('00000000-0000-4000-8000-000000000301', 'Pixel Den', '00000000-0000-4000-8000-000000000101', '1st Main', 12.93, 77.62, '', '{}')$$, 'GG007', 'GG010'),
-  ('save_station_tier', $$select public.save_station_tier('00000000-0000-4000-8000-000000000301', 'pc', 'Budget PC', 5000, '{}', 5::smallint)$$, 'GG007', 'GG010'),
+  ('save_station_tier', $$select public.save_station_tier('00000000-0000-4000-8000-000000000301', 'pc', 'Budget PC', 5000, '{}', '{}', 5::smallint)$$, 'GG007', 'GG010'),
   ('delete_station_tier', $$select public.delete_station_tier('00000000-0000-4000-8000-000000000311')$$, 'GG007', 'GG010'),
   ('add_stations', $$select * from public.add_stations('00000000-0000-4000-8000-000000000311', '{STD-90}')$$, 'GG007', 'GG010'),
   ('update_station', $$select public.update_station('00000000-0000-4000-8000-000000031101', 'STD-01', false)$$, 'GG007', 'GG010'),
@@ -362,7 +362,7 @@ select results_eq(
 -- Tiers ---------------------------------------------------------------------------------------------
 create temp table tier as
 select public.save_station_tier(
-  '00000000-0000-4000-8000-000000000301', 'pc', ' Budget PC ', 5000, '{"gpu": "GTX 1650"}', 3::smallint,
+  '00000000-0000-4000-8000-000000000301', 'pc', ' Budget PC ', 5000, '{}', '{"gpu": "GTX 1650"}', 3::smallint,
   p_description => '  '
 ) as id;
 select results_eq(
@@ -381,7 +381,7 @@ select * from public.create_booking(
 select pg_temp.sign_in('1');
 select is(
   public.save_station_tier(
-    '00000000-0000-4000-8000-000000000301', 'pc', 'Standard PC', 9000, '{"gpu": "RTX 4060"}', 0::smallint,
+    '00000000-0000-4000-8000-000000000301', 'pc', 'Standard PC', 9000, '{}', '{"gpu": "RTX 4060"}', 0::smallint,
     '00000000-0000-4000-8000-000000000311', 'Everyday PCs'
   ),
   '00000000-0000-4000-8000-000000000311'::uuid,
@@ -403,11 +403,13 @@ select is(
 set local role authenticated;
 create function pg_temp.save_tier(
   p_name text default 'Another PC', p_rate integer default 5000, p_specs jsonb default '{}',
-  p_sort_order integer default 4, p_tier_id uuid default null, p_description text default null
+  p_sort_order integer default 4, p_tier_id uuid default null, p_description text default null,
+  p_kind public.station_kind default 'pc', p_group_rates integer[] default '{}'
 ) returns uuid
 language sql as $$
   select public.save_station_tier(
-    '00000000-0000-4000-8000-000000000301', 'pc', p_name, p_rate, p_specs, p_sort_order::smallint, p_tier_id, p_description)
+    '00000000-0000-4000-8000-000000000301', p_kind, p_name, p_rate, p_group_rates, p_specs, p_sort_order::smallint,
+    p_tier_id, p_description)
 $$;
 select throws_ok($$select pg_temp.save_tier(p_name => 'Budget PC')$$, 'GG012', null, 'a tier''s name is unique in the cafe');
 select throws_ok(
@@ -425,8 +427,42 @@ from (values
   ($$select pg_temp.save_tier(p_specs => '{"GPU": "RTX 4060"}')$$, 'a spec key in capitals'),
   ($$select pg_temp.save_tier(p_specs => '{"gpu": " "}')$$, 'a blank spec'),
   ($$select pg_temp.save_tier(p_specs => '["gpu"]')$$, 'specs that are not an object'),
-  ($$select pg_temp.save_tier(p_specs => (select jsonb_object_agg('key_' || n, 'x') from generate_series(1, 13) as n))$$, '13 specs')
+  ($$select pg_temp.save_tier(p_specs => (select jsonb_object_agg('key_' || n, 'x') from generate_series(1, 13) as n))$$, '13 specs'),
+  ($$select pg_temp.save_tier(p_kind => 'ps5', p_group_rates => null)$$, 'no list of group rates'),
+  ($$select pg_temp.save_tier(p_kind => 'ps5', p_group_rates => '{6000,7000,8000,9000}')$$, 'a rate for five players'),
+  ($$select pg_temp.save_tier(p_kind => 'ps5', p_group_rates => '{90}')$$, 'a group rate typed in rupees'),
+  ($$select pg_temp.save_tier(p_kind => 'ps5', p_group_rates => '{500001}')$$, 'a group rate over Rs 5,000'),
+  ($$select pg_temp.save_tier(p_kind => 'ps5', p_group_rates => '{6000,null,8000}')$$, 'a gap in the group rates'),
+  ($$select pg_temp.save_tier(p_kind => 'ps5', p_group_rates => '{4999}')$$, 'two players for less than one'),
+  ($$select pg_temp.save_tier(p_kind => 'ps5', p_group_rates => '{8000,7999}')$$, 'three players for less than two')
 ) as t (sql, what);
+select throws_ok(
+  format($$select pg_temp.save_tier(p_kind => %L, p_group_rates => '{6000}')$$, kind),
+  'GG011', null, format('group rates on %s are GG011', kind)
+)
+from unnest('{pc,vr,sim_racing}'::text[]) as kind;
+
+-- Group rates (ADR 0019): saved, audited where they change, and what the cafe reads back
+create temp table lounge as
+select public.save_station_tier(
+  '00000000-0000-4000-8000-000000000301', 'ps5', 'PS5 Lounge', 15000, '{27000,36000}', '{"display": "55\" 4K"}',
+  2::smallint, '00000000-0000-4000-8000-000000000313'
+) as id;
+select is(
+  (select t -> 'group_rates_paise'
+   from jsonb_array_elements(public.partner_cafe('00000000-0000-4000-8000-000000000301') -> 'tiers') as t
+   where t ->> 'id' = (select id::text from lounge)),
+  '[27000, 36000]'::jsonb,
+  'an owner changes the group rates of a console tier'
+);
+reset role;
+select is(
+  (select details from public.partner_audit_log
+   where action = 'save_tier' and subject_id = '00000000-0000-4000-8000-000000000313'),
+  '{"old_group_rates_paise": [27000, 37500, 48000], "new_group_rates_paise": [27000, 36000]}'::jsonb,
+  'which is audited, without the hourly rate that stayed'
+);
+set local role authenticated;
 
 -- Stations ------------------------------------------------------------------------------------------
 select is(
