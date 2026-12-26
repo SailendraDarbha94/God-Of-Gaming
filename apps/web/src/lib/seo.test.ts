@@ -47,6 +47,7 @@ const pixelDen: Cafe = {
       name: 'Standard PC',
       description: null,
       hourlyRatePaise: 8000,
+      groupRatesPaise: [],
       stationCount: 12,
       bookableStationCount: 12,
       specs: { gpu: 'RTX 4060', refresh: '165 Hz' },
@@ -59,6 +60,7 @@ const pixelDen: Cafe = {
       name: 'PS5 Lounge',
       description: null,
       hourlyRatePaise: 15000,
+      groupRatesPaise: [27000, 37500, 48000],
       stationCount: 4,
       bookableStationCount: 4,
       specs: { screen: '55" 4K' },
@@ -97,8 +99,8 @@ describe('openingHoursSpecification', () => {
 });
 
 describe('priceRange', () => {
-  it('spans the cheapest and dearest tier', () => {
-    expect(priceRange(pixelDen.tiers)).toBe('₹80–₹150/hr');
+  it('spans the cheapest rate and the dearest, four players on a console', () => {
+    expect(priceRange(pixelDen.tiers)).toBe('₹80–₹480/hr');
   });
 
   it('collapses to one rate when every tier costs the same', () => {
@@ -125,7 +127,7 @@ describe('cafeJsonLd', () => {
       image: ['https://picsum.photos/seed/pixel-den-koramangala-1/1200/800'],
       telephone: '+919999900101',
       hasMap: 'https://maps.google.com/?q=12.9352,77.6245',
-      priceRange: '₹80–₹150/hr',
+      priceRange: '₹80–₹480/hr',
     });
   });
 

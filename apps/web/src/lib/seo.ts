@@ -34,9 +34,12 @@ export function openingHoursSpecification(hours: OpeningHours[]): JsonLd[] {
   }));
 }
 
-/** "₹70–₹150/hr" from the cheapest and dearest tier, "₹80/hr" when they agree, null without tiers. */
+/**
+ * "₹70–₹480/hr" from the cheapest rate to the dearest, which may be for a full console; "₹80/hr" when they
+ * agree, null without tiers.
+ */
 export function priceRange(tiers: StationTier[]): string | null {
-  const rates = tiers.map((tier) => tier.hourlyRatePaise);
+  const rates = tiers.flatMap((tier) => [tier.hourlyRatePaise, ...tier.groupRatesPaise]);
   if (rates.length === 0) {
     return null;
   }

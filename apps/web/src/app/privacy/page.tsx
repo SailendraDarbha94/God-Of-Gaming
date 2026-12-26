@@ -38,8 +38,9 @@ export default function PrivacyPage() {
             <li>Your phone number, to sign you in with a one-time code.</li>
             <li>A display name, if you choose to set one.</li>
             <li>
-              The bookings you make: cafe, station tier, stations, time, number of seats, status and
-              what they come to at the cafe&apos;s listed rate.
+              The bookings you make: cafe, station tier, stations, time, number of seats and, where
+              the price depends on it, of players, status and what they come to at the cafe&apos;s
+              listed rate.
             </li>
           </ul>
           <p>
