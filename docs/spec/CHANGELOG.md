@@ -2,6 +2,20 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-26 — Iteration 2, M7: deleting an account, and the player privacy notice
+
+Built alongside M4, as the plan allows. The stores require it before the player app is public (L5).
+
+- `supabase/migrations/20261117122700_delete_my_account.sql`, `supabase/tests/013_account_deletion.sql` — `delete_my_account`, and its grant in pgTAP 001.
+- `packages/data` — `AuthGateway.deleteAccount()` in both implementations; the fixture gateway now works on the fixture world, so a deletion shows on the board there too.
+- `apps/player` — Delete account in the profile, after a dialog that names what goes; what tapping "Send code" agrees to, at sign-in. The form no longer says that nothing but the phone number is stored, which was not true.
+- `apps/web` — `/delete-account`, linked from the footer and the site map; `/privacy` is a complete notice instead of a placeholder. It no longer lists a display name, which no player can set yet.
+- `docs/spec/03` to `06`, `iteration-2/03-database.md`, `06-verification.md`, `07-launch.md` — the same, with the founder's steps for a request that comes without the app.
+- Beyond the plan: the function also deletes cafe invitations addressed to the number, because they hold it in full, and takes `create_booking`'s user lock. `closed_by` is not written, since the deletion would null it.
+- Found: GoTrue keeps the phone number in `auth.audit_log_entries` after the account is gone, unless a project setting is off (`07-launch.md`, production step 3). And Rule 8(3) of the DPDP Rules may ask us to keep for a year what this erases at once; that question goes to counsel.
+- Evidence (26 December, the pinned CLI's stack): all pgTAP files pass, 700 tests; the contract suites pass on fixtures and against the stack, with a deletion through GoTrue and a fresh sign-up of the same number. Two owners of one cafe deleting at the same moment, and a hold made during a deletion, were tried in two sessions: one owner is refused, and the hold is cancelled. The founder's SQL was run there too. The website's two pages were looked at in Chromium at 360 and 1,280 px. The player's sign-in, profile and deletion were run on fixtures in a browser, in a scratch copy with `react-native-web`, where the system dialog had to be answered by script.
+- Not done: nothing was run on a phone or a simulator, so the system dialog has not been seen, and no hosted project was tried. Counsel has read neither the notice nor the consent line, and `site.ts` has no contact yet, so the page cannot offer a way to ask without the app.
+
 ## 2026-12-26 — Iteration 2: console prices by the number of players
 
 Built before M4, as the founder decided on 26 December. It settles the console half of open decision 7; weekend prices stay open. [ADR 0019](../adr/0019-console-prices-by-number-of-players.md) has the reasons.

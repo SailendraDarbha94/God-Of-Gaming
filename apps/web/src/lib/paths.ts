@@ -12,6 +12,7 @@ export const paths = {
   forCafes: '/for-cafes',
   about: '/about',
   privacy: '/privacy',
+  deleteAccount: '/delete-account',
   terms: '/terms',
   cafe: (slug: string): `/cafes/${string}` => `/cafes/${slug}`,
   area: (slug: string): `/areas/${string}` => `/areas/${slug}`,
@@ -40,5 +41,6 @@ export const STATIC_PATHS = [
   paths.forCafes,
   paths.about,
   paths.privacy,
+  paths.deleteAccount,
   paths.terms,
 ] as const;

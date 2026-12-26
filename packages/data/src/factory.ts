@@ -9,7 +9,7 @@ import type { CatalogRepository } from './catalog/repository';
 import { SupabaseCatalogRepository } from './catalog/supabase-catalog';
 import type { DataClient } from './client';
 import type { Clock } from './clock';
-import { sharedFixtureWorld, type FixtureWorld } from './fixtures/world';
+import type { FixtureWorld } from './fixtures/world';
 
 /**
  * How the apps choose an implementation (ADR 0012): from one option, never by importing a concrete
@@ -49,6 +49,6 @@ export function createAuthGateway(options: DataSourceOptions): AuthGateway {
     case 'supabase':
       return new SupabaseAuthGateway(options.client);
     case 'fixtures':
-      return new FixtureAuthGateway((options.world ?? sharedFixtureWorld()).session);
+      return new FixtureAuthGateway({ world: options.world, now: options.now });
   }
 }

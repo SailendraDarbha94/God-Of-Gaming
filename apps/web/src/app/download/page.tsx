@@ -16,7 +16,7 @@ export const metadata: Metadata = pageMetadata({
 });
 
 // The numbers come from the booking rules, and the sign-in line must agree with /privacy (which
-// lists the phone number, an optional display name and the bookings themselves).
+// lists the phone number, the bookings and the sign-ins themselves).
 const FEATURES = [
   `Every listed cafe in ${site.city.name}, with tiers, prices per hour, games and hours`,
   'Live availability per tier, so you see how many seats are free before you book',

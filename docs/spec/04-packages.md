@@ -105,12 +105,15 @@ src/
   auth/
     index.ts                   barrel for the "./auth" export
     gateway.ts                 AuthSession schema and interface AuthGateway { signInWithPhone(phone), verifyOtp(phone, token),
-                               signOut(), getSession(), onAuthStateChange(cb): () => void }; signOut ends this device's
-                               session only, because one account serves both apps
+                               signOut(), deleteAccount(), getSession(), onAuthStateChange(cb): () => void }; signOut ends
+                               this device's session only, because one account serves both apps, and deleteAccount ends
+                               both: it throws PartnerError `last_owner` for a cafe's only owner, and signs out only
+                               once the account is gone
     supabase-auth.ts
     supabase-auth.test.ts      against a stack: the account's other sessions outlive a sign-out; a refusal for asking too
-                               soon is rate_limited
-    fixture-auth.ts            FixtureAuthGateway (OTP FIXTURE_OTP = '123456'), userIdForPhone
+                               soon is rate_limited; a deleted number signs up afresh
+    fixture-auth.ts            FixtureAuthGateway (OTP FIXTURE_OTP = '123456'), which deletes an account from the fixture
+                               world by the rules of delete_my_account; userIdForPhone
   fixtures/
     index.ts                   barrel for the "./fixtures" export
     bengaluru.ts               the sample dataset (08-sample-data.md) typed with domain schemas; same UUIDs as seed.sql

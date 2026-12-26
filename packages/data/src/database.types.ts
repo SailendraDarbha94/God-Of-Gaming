@@ -1397,6 +1397,7 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      delete_my_account: { Args: never; Returns: undefined };
       delete_station: { Args: { p_station_id: string }; Returns: undefined };
       delete_station_tier: { Args: { p_tier_id: string }; Returns: undefined };
       expire_holds: { Args: never; Returns: number };

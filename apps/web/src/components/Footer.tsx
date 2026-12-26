@@ -14,6 +14,7 @@ const COMPANY = [
   { href: paths.about, label: 'About' },
   { href: paths.privacy, label: 'Privacy' },
   { href: paths.terms, label: 'Terms' },
+  { href: paths.deleteAccount, label: 'Delete your account' },
 ] as const;
 
 export function Footer() {
