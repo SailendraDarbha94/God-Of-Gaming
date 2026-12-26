@@ -1,6 +1,5 @@
 import {
   addMinutes,
-  Booking,
   COUNTER_RULES,
   isUnacknowledged,
   OPERATOR_RULES,
@@ -11,6 +10,7 @@ import {
   type IsoInstant,
   type Minutes,
   type PartnerBooking,
+  type PartnerBookingSeat,
   type PartnerRole,
   type PartnerTier,
   type Station,
@@ -19,6 +19,7 @@ import {
 import { instantFromEpochMs } from '../columns';
 import { settle } from '../fixtures/settle';
 import {
+  BookingRow,
   NEW_COUNTER_COLUMNS,
   toPartnerBooking,
   type StoredBooking,
@@ -53,7 +54,7 @@ export class FixtureCounterRepository extends FixturePartnerSource implements Co
         );
       }
       const now = this.now();
-      this.world.expireHolds(now);
+      this.world.sweep(now);
       return this.world
         .partnerBookings()
         .filter(
@@ -105,12 +106,12 @@ export class FixtureCounterRepository extends FixturePartnerSource implements Co
           : Date.parse(block.startsAt),
       );
       const endsAt = addMinutes(startsAt, block.durationMinutes);
-      this.world.expireHolds(now);
+      this.world.sweep(now);
       const stations = this.stationsFor(block, tier, startsAt, endsAt);
       const stored: StoredBooking = {
         userId: null,
         phone: null,
-        booking: Booking.parse({
+        booking: BookingRow.parse({
           id: this.world.nextId('booking'),
           cafe: { id: cafe.id, slug: cafe.slug, name: cafe.name },
           tier: { id: tier.id, name: tier.name, kind: tier.kind },
@@ -125,10 +126,15 @@ export class FixtureCounterRepository extends FixturePartnerSource implements Co
           lockFeePaise: 0,
           holdExpiresAt: null,
           source: 'counter',
-          seats: stations
-            .sort(byLabel)
-            .map(({ id, label }) => ({ stationId: id, stationLabel: label, releasedAt: null })),
+          seats: stations.sort(byLabel).map(({ id, label }) => ({
+            stationId: id,
+            stationLabel: label,
+            startsAt,
+            endsAt,
+            releasedAt: null,
+          })),
           createdAt: now,
+          cafeCancelReason: null,
         }),
         counter: {
           ...NEW_COUNTER_COLUMNS,
@@ -175,12 +181,12 @@ export class FixtureCounterRepository extends FixturePartnerSource implements Co
         );
       }
       const endsAt = addMinutes(booking.endsAt, minutes);
-      this.world.expireHolds(now);
+      this.world.sweep(now);
       const [first] = booking.seats
         .filter((seat) => seat.releasedAt === null)
         .flatMap(({ stationId, stationLabel }) =>
           this.world
-            .bookingsOnStation(stationId, booking.endsAt, endsAt)
+            .seatsOnStation(stationId, booking.endsAt, endsAt)
             .map(({ startsAt }) => ({ stationLabel, startsAt })),
         )
         .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
@@ -190,7 +196,108 @@ export class FixtureCounterRepository extends FixturePartnerSource implements Co
           `${first.stationLabel} is taken from ${first.startsAt}`,
         );
       }
-      stored.booking = { ...booking, endsAt };
+      stored.booking = {
+        ...booking,
+        endsAt,
+        seats: booking.seats.map((seat) => (seat.releasedAt === null ? { ...seat, endsAt } : seat)),
+      };
+      return toPartnerBooking(stored);
+    });
+  }
+
+  checkIn(bookingId: Uuid): Promise<PartnerBooking> {
+    return settle(() => {
+      const stored = this.requireBooking(bookingId);
+      const { booking, counter } = stored;
+      const now = this.now();
+      this.requireAwaited(stored, now);
+      const { checkInEarlyMinutes } = COUNTER_RULES;
+      if (Date.parse(now) < Date.parse(addMinutes(booking.startsAt, -checkInEarlyMinutes))) {
+        throw new PartnerError(
+          'invalid_state',
+          `check-in opens ${checkInEarlyMinutes} minutes before the start`,
+        );
+      }
+      stored.counter = {
+        ...counter,
+        checkedInAt: now,
+        acknowledgedAt: counter.acknowledgedAt ?? now,
+      };
+      return toPartnerBooking(stored);
+    });
+  }
+
+  markNoShow(bookingId: Uuid): Promise<PartnerBooking> {
+    return settle(() => {
+      const stored = this.requireBooking(bookingId);
+      const { booking, counter } = stored;
+      const now = this.now();
+      this.requireAwaited(stored, now);
+      const grace =
+        counter.noShowGraceMinutes ?? this.world.cafe(booking.cafe.id).noShowGraceMinutes;
+      if (Date.parse(now) < Date.parse(addMinutes(booking.startsAt, grace))) {
+        throw new PartnerError(
+          'invalid_state',
+          `the squad has ${grace} minutes after the start to come`,
+        );
+      }
+      stored.booking = { ...booking, status: 'no_show', seats: releaseSeats(booking.seats, now) };
+      stored.counter = { ...counter, closedAt: now };
+      return toPartnerBooking(stored);
+    });
+  }
+
+  moveSeat(bookingId: Uuid, fromStationId: Uuid, toStationId: Uuid): Promise<PartnerBooking> {
+    return settle(() => {
+      const stored = this.requireBooking(bookingId);
+      const { booking } = stored;
+      const now = this.now();
+      if (booking.status !== 'confirmed') {
+        throw new PartnerError('invalid_state', `the booking is ${booking.status}`);
+      }
+      if (Date.parse(booking.endsAt) <= Date.parse(now)) {
+        throw new PartnerError('invalid_state', 'the booking has ended');
+      }
+      const seat = booking.seats.find(
+        (candidate) => candidate.stationId === fromStationId && candidate.releasedAt === null,
+      );
+      if (seat === undefined) {
+        throw new PartnerError('invalid_input', 'from_station: is not one the booking holds');
+      }
+      const target = this.world.locateStation(toStationId);
+      if (target?.tier.id !== booking.tier.id || !target.station.isActive) {
+        throw new PartnerError(
+          'invalid_input',
+          'to_station: must be a station of this tier that is in service',
+        );
+      }
+      const { label } = target.station;
+      if (booking.seats.some((other) => other.stationId === toStationId)) {
+        throw new PartnerError(
+          'invalid_input',
+          `to_station: the booking has been on ${label} already`,
+        );
+      }
+      const hasStarted = Date.parse(seat.startsAt) <= Date.parse(now);
+      const moved: PartnerBookingSeat = {
+        ...seat,
+        stationId: toStationId,
+        stationLabel: label,
+        startsAt: hasStarted ? now : seat.startsAt,
+      };
+      if (this.world.seatsOnStation(toStationId, moved.startsAt, moved.endsAt).length > 0) {
+        throw new PartnerError('not_enough_seats', `${label} is taken then`);
+      }
+      const seats = booking.seats.flatMap((other) => {
+        if (other !== seat) {
+          return [other];
+        }
+        return hasStarted ? [{ ...seat, releasedAt: now }, moved] : [moved];
+      });
+      stored.booking = {
+        ...booking,
+        seats: seats.sort((a, b) => a.stationLabel.localeCompare(b.stationLabel, 'en')),
+      };
       return toPartnerBooking(stored);
     });
   }
@@ -340,13 +447,34 @@ export class FixtureCounterRepository extends FixturePartnerSource implements Co
   /** The row first, then the caller's role at its cafe, so a stranger cannot tell the two apart. */
   private requireBooking(bookingId: Uuid): StoredBooking {
     const caller = this.requireCaller();
-    this.world.expireHolds(this.now());
+    this.world.sweep(this.now());
     const stored = this.world.bookings.get(bookingId);
     if (stored === undefined) {
       throw new PartnerError('not_found', 'booking not found');
     }
     this.world.requireCafeRole(caller, stored.booking.cafe.id, COUNTER);
     return stored;
+  }
+
+  /** What a check-in and a no-show have in common: an app booking whose squad is still to be accounted for. */
+  private requireAwaited({ booking, counter }: StoredBooking, now: IsoInstant): void {
+    if (booking.source !== 'app') {
+      throw new PartnerError('invalid_state', 'a counter block has no squad');
+    }
+    if (booking.status !== 'confirmed') {
+      throw new PartnerError('invalid_state', `the booking is ${booking.status}`);
+    }
+    if (counter.checkedInAt !== null) {
+      throw new PartnerError('invalid_state', 'the booking was checked in');
+    }
+    const { resolveWithinHours } = COUNTER_RULES;
+    const until = Date.parse(addMinutes(booking.endsAt, resolveWithinHours * MINUTES_PER_HOUR));
+    if (until <= Date.parse(now)) {
+      throw new PartnerError(
+        'invalid_state',
+        `the booking ended more than ${resolveWithinHours} hours ago`,
+      );
+    }
   }
 
   private requireOperator(): void {

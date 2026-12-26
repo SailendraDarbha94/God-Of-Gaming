@@ -16,7 +16,7 @@ import {
 
 import { isOffline, isSignedOutError } from '@/lib/errors';
 
-import { isWithinWeek, type Occupancy, type StationState } from './floor';
+import { currentSeats, isWithinWeek, type Occupancy, type StationState } from './floor';
 import { MIN_SEARCH_LENGTH } from './search';
 
 /** Copy of the counter board (docs/spec/09-partner-app.md, The board). */
@@ -79,6 +79,20 @@ export const copy = {
     'Someone else took it a moment ago, so nothing was blocked. The board shows who has it.',
   notEnoughFree: 'Not enough of these stations are free then, so nothing was blocked.',
 
+  needsAttention: 'Needs attention',
+  didTheyCome: 'Did they come?',
+  showFewer: 'Show fewer',
+
+  checkIn: 'Check in',
+  noShow: 'No-show',
+  move: 'Move',
+  moveFrom: 'Which station do they leave?',
+  moveNowhere: 'No other station of this kind is free for that time.',
+  moveTaken: 'Someone else has that station then. Nothing was changed.',
+  addTime: 'Add time',
+  addTimeTaken: 'Something else is on the station after them. Nothing was added.',
+  complete: 'Complete',
+
   extend: 'Extend',
   extendLead: 'How much longer?',
   extendTaken: 'Something else starts on the station before that. Nothing was changed.',
@@ -88,7 +102,7 @@ export const copy = {
   cancelBlock: 'Cancel block',
   reason: 'Why is it cancelled?',
   reasonHint:
-    'The founder sees this at once, to tell the player before they travel. No names or phone numbers.',
+    'The player reads this in the app, and the founder sees it at once. No names or phone numbers.',
   reasonLabel: 'Reason',
 
   inTheWay: 'In the way',
@@ -129,11 +143,18 @@ export function statusLabel(booking: PartnerBooking, now: IsoInstant): string | 
     : STATUS_LABELS[status];
 }
 
-/** "PS5-01 and PS5-02". */
-export function stationLabels({ seats }: PartnerBooking): string {
+/** "PS5-01 and PS5-02", where the booking is now, or was at its end. */
+export function stationLabels(booking: PartnerBooking): string {
   return new Intl.ListFormat('en-IN', { type: 'conjunction' }).format(
-    seats.map(({ stationLabel }) => stationLabel),
+    currentSeats(booking).map(({ stationLabel }) => stationLabel),
   );
+}
+
+/** "PS5-01, PS5-02", for a line that has more on it. */
+export function stationList(booking: PartnerBooking): string {
+  return currentSeats(booking)
+    .map(({ stationLabel }) => stationLabel)
+    .join(', ');
 }
 
 export function walkInTitle(stationLabel: string): string {
@@ -167,16 +188,57 @@ export function actionName(label: string, booking: PartnerBooking): string {
     : `${label}: ${bookingName(booking)}, ${stationLabels(booking)}`;
 }
 
-export function endQuestion(block: PartnerBooking): string {
-  return `End it now? ${stationLabels(block)} ${isOne(block) ? 'is' : 'are'} free at once.`;
+/** What becomes of the stations when it ends before its time. */
+function freeAtOnce(booking: PartnerBooking): string {
+  return `${stationLabels(booking)} ${isOne(booking) ? 'is' : 'are'} free at once.`;
+}
+
+export function endQuestion(booking: PartnerBooking, now: IsoInstant): string {
+  const question = booking.source === 'app' ? 'Complete it now?' : 'End it now?';
+  return isOver(booking, now) ? question : `${question} ${freeAtOnce(booking)}`;
+}
+
+export function noShowQuestion(booking: PartnerBooking, now: IsoInstant): string {
+  const question = 'Nobody came? You cannot take this back.';
+  return isOver(booking, now) ? question : `${question} ${freeAtOnce(booking)}`;
+}
+
+/** "Move PS5-01 to". */
+export function moveLead(stationLabel: string): string {
+  return `Move ${stationLabel} to`;
+}
+
+/** The note on the block that gives a squad more time. */
+export function moreTimeNote({ code }: PartnerBooking): string {
+  return `More time for ${code}`;
+}
+
+/** "Added: PS5-01 is theirs until 10:00 pm." */
+export function addedTime(block: PartnerBooking): string {
+  return `Added: ${stationLabels(block)} ${isOne(block) ? 'is' : 'are'} theirs until ${formatIstTime(block.endsAt)}.`;
+}
+
+/** Why a booking needs attention: "Sat 7:30 pm, not checked in", or "Sat 7:30 pm. Did they come?". */
+export function overdue(booking: PartnerBooking, now: IsoInstant): string {
+  const when = formatWhen(booking.startsAt, now);
+  return isOver(booking, now) ? `${when}. ${copy.didTheyCome}` : `${when}, not checked in`;
+}
+
+/** "Show all 8". */
+export function showAll(count: number): string {
+  return `Show all ${count}`;
 }
 
 export function cancelBlockQuestion(block: PartnerBooking): string {
   return `Cancel this block? The app can sell ${stationLabels(block)} again.`;
 }
 
-function isOne({ seats }: PartnerBooking): boolean {
-  return seats.length === 1;
+function isOne(booking: PartnerBooking): boolean {
+  return currentSeats(booking).length === 1;
+}
+
+function isOver({ endsAt }: PartnerBooking, now: IsoInstant): boolean {
+  return Date.parse(endsAt) <= Date.parse(now);
 }
 
 /** What staff call it: the code the player shows, or the kind of block. */

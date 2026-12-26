@@ -3,6 +3,7 @@ import {
   addMinutes,
   instantToIst,
   istToInstant,
+  minutesBetween,
   PARTNER_TERMS_VERSION,
   type AvailabilitySlot,
   type Booking,
@@ -40,6 +41,8 @@ export interface PartnerContractHarness {
   now(): IsoInstant;
   /** False on a real stack: a published cafe never returns to draft, so later runs would differ. */
   canPublish: boolean;
+  /** Moves that clock forward. A real stack's cannot be moved, so the cases that need it skip there. */
+  advanceMinutes?: (minutes: number) => void;
 }
 
 type PersonaName = 'operator' | 'owner' | 'staff' | 'stranger';
@@ -56,6 +59,8 @@ const STANDARD_PC_ID = fixtureId(371);
 const PS5_LOUNGE_ID = fixtureId(313);
 const PS5_01_ID = fixtureId(31301);
 const PS5_02_ID = fixtureId(31302);
+const PS5_03_ID = fixtureId(31303);
+const PIXEL_DEN_STD_01_ID = fixtureId(31101);
 
 const MINUTES_PER_DAY = 24 * 60;
 
@@ -791,7 +796,13 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
 
       it('shows that the player cancelled, and when', async () => {
         const booked = await book();
-        await personas.stranger.booking.cancel(booked.id);
+        const { booking } = personas.stranger;
+        expect(await booking.cancel(booked.id)).toMatchObject({ cafeCancelReason: null });
+        const mine = await booking.listMine();
+        expect(mine.find(({ id }) => id === booked.id)).toMatchObject({
+          status: 'cancelled',
+          cafeCancelReason: null,
+        });
         const { counter } = personas.staff.partner;
         const cancelled = must(
           find(await counter.listBookings(PIXEL_DEN_ID, around(booked)), booked.id),
@@ -1029,7 +1040,10 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
         }
         await refused(counter.cancelAsCafe(held.id, 'The power is out'), 'invalid_state');
         const mine = await stranger.booking.listMine();
-        expect(mine.find((booking) => booking.id === held.id)?.status).toBe('cancelled');
+        expect(mine.find((booking) => booking.id === held.id)).toMatchObject({
+          status: 'cancelled',
+          cafeCancelReason: 'The power is out',
+        });
 
         const seen = await operator.partner.counter.listCafeCancellations(24);
         expect(seen.find((booking) => booking.id === held.id)).toMatchObject({
@@ -1038,6 +1052,99 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
         await refused(owner.partner.counter.listCafeCancellations(24), 'forbidden');
         for (const hours of [0, 169]) {
           await refused(operator.partner.counter.listCafeCancellations(hours), 'invalid_input');
+        }
+      });
+    });
+
+    describe('the visit', () => {
+      const refused = (action: Promise<unknown>, code: PartnerErrorCode): Promise<void> =>
+        expect(action).rejects.toMatchObject({ name: 'PartnerError', code });
+      /** Two players on one station, 17:00 to 18:00 eight days ahead: PS5-01, the lowest label. */
+      const book = async (): Promise<Booking> => {
+        const { booking } = personas.stranger;
+        const held = await booking.createHold({
+          cafeId: PIXEL_DEN_ID,
+          tierId: PS5_LOUNGE_ID,
+          startsAt: dayEightAt(17),
+          durationMinutes: 60,
+          seatCount: 1,
+          playerCount: 2,
+        });
+        return booking.confirm(held.id);
+      };
+
+      it('moves a booking to come to another station, at the same price', async () => {
+        const { staff, stranger } = personas;
+        const { counter } = staff.partner;
+        const booked = await book();
+        const block = await counter.createBlock({
+          cafeId: PIXEL_DEN_ID,
+          tierId: PS5_LOUNGE_ID,
+          stationIds: [PS5_02_ID],
+          seatCount: null,
+          startsAt: dayEightAt(17),
+          durationMinutes: 60,
+          kind: 'phone',
+          note: null,
+        });
+        try {
+          const move = (from: Uuid, to: Uuid) => counter.moveSeat(booked.id, from, to);
+          await refused(move(PS5_01_ID, PS5_02_ID), 'not_enough_seats');
+          await refused(move(PS5_01_ID, PS5_01_ID), 'invalid_input');
+          await refused(move(PS5_01_ID, PIXEL_DEN_STD_01_ID), 'invalid_input');
+          await refused(move(PS5_01_ID, UNKNOWN_ID), 'invalid_input');
+          await refused(move(PS5_02_ID, PS5_03_ID), 'invalid_input');
+
+          expect(await move(PS5_01_ID, PS5_03_ID)).toMatchObject({
+            id: booked.id,
+            status: 'confirmed',
+            startsAt: booked.startsAt,
+            endsAt: booked.endsAt,
+            totalPaise: booked.totalPaise,
+            seats: [
+              {
+                stationId: PS5_03_ID,
+                stationLabel: 'PS5-03',
+                startsAt: booked.startsAt,
+                endsAt: booked.endsAt,
+                releasedAt: null,
+              },
+            ],
+          });
+          // As many are on sale as before, and the player reads the new station.
+          expect(await freeAt(dayEightAt(17))).toBe(2);
+          const mine = await stranger.booking.listMine();
+          expect(mine.find(({ id }) => id === booked.id)?.seats).toEqual([
+            { stationId: PS5_03_ID, stationLabel: 'PS5-03', releasedAt: null },
+          ]);
+          // The phone booking can have the station that is free now.
+          await expect(counter.moveSeat(block.id, PS5_02_ID, PS5_01_ID)).resolves.toMatchObject({
+            seats: [{ stationLabel: 'PS5-01' }],
+          });
+        } finally {
+          await counter.cancelAsCafe(block.id, null);
+          await stranger.booking.cancel(booked.id);
+        }
+        await refused(counter.moveSeat(booked.id, PS5_03_ID, PS5_02_ID), 'invalid_state');
+        expect(await freeAt(dayEightAt(17))).toBe(4);
+      });
+
+      it('is for the people of the cafe, and not before its time', async () => {
+        const { operator, owner, staff, stranger } = personas;
+        const booked = await book();
+        try {
+          const { counter } = stranger.partner;
+          for (const id of [booked.id, UNKNOWN_ID]) {
+            await refused(counter.checkIn(id), 'not_found');
+            await refused(counter.markNoShow(id), 'not_found');
+            await refused(counter.moveSeat(id, PS5_01_ID, PS5_02_ID), 'not_found');
+          }
+          for (const { partner } of [operator, owner, staff]) {
+            await refused(partner.counter.checkIn(booked.id), 'invalid_state');
+            await refused(partner.counter.markNoShow(booked.id), 'invalid_state');
+          }
+        } finally {
+          await stranger.booking.cancel(booked.id);
         }
       });
     });
@@ -1302,6 +1409,143 @@ export function describePartnerRepositories(name: string, factory: PartnerHarnes
         await operator.partner.listing.suspendCafe(LEVEL_UP_ID, false);
         await owner.partner.listing.setStatus(LEVEL_UP_ID, 'live');
         expect(await owner.partner.partner.getCafe(LEVEL_UP_ID)).toEqual(listed);
+      });
+    });
+
+    // Last, because the clock does not go back.
+    describe('the visit, as time passes', () => {
+      const NEEDS_THE_CLOCK = 'needs a clock that can be moved';
+      const refused = (action: Promise<unknown>): Promise<void> =>
+        expect(action).rejects.toMatchObject({ name: 'PartnerError', code: 'invalid_state' });
+      const waitUntil = (instant: IsoInstant): void => {
+        personas.advanceMinutes?.(minutesBetween(personas.now(), instant));
+      };
+      /** An hour on PS5-01 from 13:00 eight days ahead, for one player. */
+      const book = async (): Promise<Booking> => {
+        const { booking } = personas.stranger;
+        const held = await booking.createHold({
+          cafeId: PIXEL_DEN_ID,
+          tierId: PS5_LOUNGE_ID,
+          startsAt: dayEightAt(13),
+          durationMinutes: 60,
+          seatCount: 1,
+          playerCount: 1,
+        });
+        return booking.confirm(held.id);
+      };
+      /** The booking or block as the board shows it. */
+      const onBoard = async ({ id, startsAt, endsAt }: Booking | PartnerBooking) =>
+        (
+          await personas.staff.partner.counter.listBookings(PIXEL_DEN_ID, {
+            from: startsAt,
+            to: endsAt,
+          })
+        ).find((booking) => booking.id === id);
+
+      it('checks a squad in from half an hour before, moves it, and completes it at the end', async ({
+        skip,
+      }) => {
+        skip(personas.advanceMinutes === undefined, NEEDS_THE_CLOCK);
+        const { counter } = personas.staff.partner;
+        const booked = await book();
+        const { startsAt, endsAt } = booked;
+        waitUntil(addMinutes(startsAt, -31));
+        await refused(counter.checkIn(booked.id));
+        waitUntil(addMinutes(startsAt, -30));
+        const arrived = personas.now();
+        expect(await counter.checkIn(booked.id)).toMatchObject({
+          status: 'confirmed',
+          checkedInAt: arrived,
+          acknowledgedAt: arrived,
+        });
+        await refused(counter.checkIn(booked.id));
+        await refused(counter.cancelAsCafe(booked.id, 'The power is out'));
+
+        waitUntil(addMinutes(startsAt, 20));
+        await refused(counter.markNoShow(booked.id));
+        const movedAt = personas.now();
+        const seats = [
+          { stationId: PS5_01_ID, stationLabel: 'PS5-01', startsAt, endsAt, releasedAt: movedAt },
+          {
+            stationId: PS5_02_ID,
+            stationLabel: 'PS5-02',
+            startsAt: movedAt,
+            endsAt,
+            releasedAt: null,
+          },
+        ];
+        expect((await counter.moveSeat(booked.id, PS5_01_ID, PS5_02_ID)).seats).toEqual(seats);
+        await expect(
+          counter.moveSeat(booked.id, PS5_02_ID, PS5_01_ID),
+          'a squad does not go back to a station it left',
+        ).rejects.toMatchObject({ code: 'invalid_input' });
+
+        waitUntil(endsAt);
+        expect(await onBoard(booked)).toMatchObject({
+          status: 'completed',
+          closedAt: endsAt,
+          seats,
+        });
+        const { counterTestedAt } = await personas.owner.partner.partner.getCafe(PIXEL_DEN_ID);
+        expect(counterTestedAt).toBe(endsAt);
+      });
+
+      it('marks a no-show after the grace period, which frees the station', async ({ skip }) => {
+        skip(personas.advanceMinutes === undefined, NEEDS_THE_CLOCK);
+        const { owner, staff } = personas;
+        const { counter } = staff.partner;
+        const booked = await book();
+        // The booking keeps the 15 minutes it was made with.
+        const { listing } = owner.partner;
+        await listing.setAppBookingRules(PIXEL_DEN_ID, {
+          noticeMinutes: 60,
+          noShowGraceMinutes: 5,
+        });
+        waitUntil(addMinutes(booked.startsAt, 14));
+        await refused(counter.markNoShow(booked.id));
+        const walkIn: CounterBlockInput = {
+          cafeId: PIXEL_DEN_ID,
+          tierId: PS5_LOUNGE_ID,
+          stationIds: [PS5_01_ID],
+          seatCount: null,
+          startsAt: null,
+          durationMinutes: 30,
+          kind: 'walk_in',
+          note: null,
+        };
+        await expect(counter.createBlock(walkIn)).rejects.toMatchObject({
+          code: 'not_enough_seats',
+        });
+        waitUntil(addMinutes(booked.startsAt, 15));
+        const missed = await counter.markNoShow(booked.id);
+        expect(missed).toMatchObject({ status: 'no_show', closedAt: personas.now() });
+        expect(missed.seats.map((seat) => seat.releasedAt)).toEqual([personas.now()]);
+        await refused(counter.checkIn(booked.id));
+        const block = await counter.createBlock(walkIn);
+        expect(block.seats).toMatchObject([{ stationLabel: 'PS5-01' }]);
+
+        // The sweeper completes a block once the counter can no longer extend it.
+        waitUntil(addMinutes(block.endsAt, 30));
+        expect(await onBoard(block)).toMatchObject({ status: 'confirmed' });
+        waitUntil(addMinutes(block.endsAt, 31));
+        expect(await onBoard(block)).toMatchObject({
+          status: 'completed',
+          closedAt: block.endsAt,
+        });
+      });
+
+      it('asks for a day whether a squad came', async ({ skip }) => {
+        skip(personas.advanceMinutes === undefined, NEEDS_THE_CLOCK);
+        const { counter } = personas.staff.partner;
+        const [first, second] = [await book(), await book()];
+        waitUntil(addMinutes(first.endsAt, MINUTES_PER_DAY - 1));
+        expect(await onBoard(first)).toMatchObject({ status: 'confirmed', checkedInAt: null });
+        await expect(counter.checkIn(first.id)).resolves.toMatchObject({ status: 'confirmed' });
+        waitUntil(addMinutes(first.endsAt, MINUTES_PER_DAY));
+        await refused(counter.checkIn(second.id));
+        await refused(counter.markNoShow(second.id));
+        expect(await onBoard(first)).toMatchObject({ status: 'completed' });
+        expect(await onBoard(second)).toMatchObject({ status: 'confirmed' });
       });
     });
   });

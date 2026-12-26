@@ -2,7 +2,7 @@ import { hasLapsed } from './booking';
 import { COUNTER_RULES } from './constants';
 import type { OpeningHours } from './entities';
 import { openingWindowFor } from './hours';
-import type { PartnerBooking } from './partner';
+import type { PartnerBooking, PartnerCafe } from './partner';
 import type { IsoInstant, LocalDate } from './scalars';
 import { addDays, addMinutes, instantToIst, istToInstant } from './time';
 
@@ -11,7 +11,8 @@ import { addDays, addMinutes, instantToIst, istToInstant } from './time';
  * the board offers only what the database will accept.
  */
 
-const MINUTES_PER_DAY = 24 * 60;
+const MINUTES_PER_HOUR = 60;
+const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
 
 /**
  * The day the cafe opened for `instant`: the previous one while its overnight window is still open, so
@@ -52,24 +53,49 @@ export function isUnacknowledged(
   );
 }
 
-export type CounterAction = 'acknowledge' | 'extend' | 'complete' | 'cancel';
+export type CounterAction =
+  'acknowledge' | 'check_in' | 'no_show' | 'extend' | 'add_time' | 'move' | 'complete' | 'cancel';
 
 /**
- * What the counter can do with a booking or block at `now`, in the order the board shows it. It offers
- * less than the database allows in one place: a block is ended only while it runs, because one still to
- * come is cancelled and one that is over holds nothing.
+ * What the counter can do with a booking or block at `now`, in the order the board shows it. The grace
+ * period is the one the booking was made with; the cafe's own is for one that has none.
+ *
+ * It offers less than the database allows in two places. A block is ended only while it runs, because one
+ * still to come is cancelled and one that is over holds nothing. `add_time`, a new block that starts when
+ * an app booking ends, is for a squad that is here.
  */
-export function counterActions(booking: PartnerBooking, now: IsoInstant): CounterAction[] {
+export function counterActions(
+  booking: PartnerBooking,
+  now: IsoInstant,
+  cafe: Pick<PartnerCafe, 'noShowGraceMinutes'>,
+): CounterAction[] {
   const { source, status, startsAt, endsAt, checkedInAt } = booking;
-  const isBlock = source === 'counter' && status === 'confirmed';
   const at = Date.parse(now);
+  const start = Date.parse(startsAt);
   const isOver = at >= Date.parse(endsAt);
-  const isLive = status === 'confirmed' || (status === 'held' && !hasLapsed(booking, now));
+  const isConfirmed = status === 'confirmed';
+  const isLive = isConfirmed || (status === 'held' && !hasLapsed(booking, now));
+  const isBlock = isConfirmed && source === 'counter';
+  const isHere = isConfirmed && source === 'app' && checkedInAt !== null;
+  const isAwaited =
+    isConfirmed &&
+    source === 'app' &&
+    checkedInAt === null &&
+    at < Date.parse(addMinutes(endsAt, COUNTER_RULES.resolveWithinHours * MINUTES_PER_HOUR));
+  const checkInOpens = Date.parse(addMinutes(startsAt, -COUNTER_RULES.checkInEarlyMinutes));
+  const graceEnds = Date.parse(
+    addMinutes(startsAt, booking.noShowGraceMinutes ?? cafe.noShowGraceMinutes),
+  );
   const lastExtension = Date.parse(addMinutes(endsAt, COUNTER_RULES.extendAfterEndMinutes));
+  const lastAddition = Date.parse(addMinutes(endsAt, COUNTER_RULES.blockBackdateMinutes));
   const allowed: [CounterAction, boolean][] = [
     ['acknowledge', isUnacknowledged(booking, now)],
+    ['check_in', isAwaited && at >= checkInOpens],
+    ['no_show', isAwaited && at >= graceEnds],
     ['extend', isBlock && at <= lastExtension],
-    ['complete', isBlock && at >= Date.parse(startsAt) && !isOver],
+    ['add_time', isHere && at <= lastAddition],
+    ['move', isConfirmed && !isOver],
+    ['complete', isHere || (isBlock && at >= start && !isOver)],
     ['cancel', isLive && checkedInAt === null && !isOver],
   ];
   return allowed.filter(([, isAllowed]) => isAllowed).map(([action]) => action);

@@ -7,11 +7,12 @@ import {
   endOfWalkIn,
   EXTENSION_MINUTES,
   isOverBy,
+  moreTimeFor,
   newBlock,
   toBlockInput,
   WALK_IN_MINUTES,
 } from './blocks';
-import { at, idOf, NOW } from './test-booking';
+import { at, booking, idOf, NOW, seat } from './test-booking';
 
 const TIER: PartnerTier = {
   id: idOf(313),
@@ -49,6 +50,32 @@ describe('a walk-in', () => {
     expect(isOverBy(endOfWalkIn(NOW, 60), at(20, 10))).toBe(true);
     expect(isOverBy(endOfWalkIn(NOW, 60), at(20))).toBe(false);
     expect(isOverBy(endOfWalkIn(NOW, 180), null)).toBe(true);
+  });
+});
+
+describe('more time for an app booking', () => {
+  it('is a walk-in from its end, on the station it is on by then', () => {
+    const moved = booking(1, {
+      code: '9000A1',
+      checkedInAt: at(19),
+      seats: [
+        seat({ releasedAt: at(20) }),
+        seat({ stationId: idOf(403), stationLabel: 'PS5-03', startsAt: at(20) }),
+      ],
+    });
+    expect(moreTimeFor(moved, 60)).toEqual({
+      cafeId: idOf(301),
+      tierId: idOf(313),
+      stationIds: [idOf(403)],
+      seatCount: null,
+      startsAt: at(21),
+      durationMinutes: 60,
+      kind: 'walk_in',
+      note: 'More time for 9000A1',
+    });
+    for (const minutes of EXTENSION_MINUTES) {
+      expect(validateCounterBlock(moreTimeFor(moved, minutes), at(20, 55)).ok).toBe(true);
+    }
   });
 });
 

@@ -1,8 +1,15 @@
-import type { PartnerTier } from '@gog/domain';
+import type { PartnerBooking, PartnerTier } from '@gog/domain';
 import { describe, expect, it } from 'vitest';
 
-import { boardDays, floorOf, isTakenDuring, isWithinWeek } from './floor';
-import { at, booking, HOURS, idOf, NOW } from './test-booking';
+import {
+  boardDays,
+  currentSeats,
+  floorOf,
+  isTakenDuring,
+  isWithinWeek,
+  stationsToMoveTo,
+} from './floor';
+import { at, booking, HOURS, idOf, NOW, seat } from './test-booking';
 
 const TIER: PartnerTier = {
   id: idOf(313),
@@ -55,14 +62,21 @@ describe('floorOf', () => {
   });
 
   it("goes by the station's own times, which can differ from the booking's", () => {
-    const [seat] = booking(1).seats;
-    if (seat === undefined) {
-      throw new Error('The test booking has a seat');
-    }
-    const longer = booking(1, { seats: [{ ...seat, endsAt: at(22) }] });
+    const longer = booking(1, { seats: [seat({ endsAt: at(22) })] });
     expect(firstStation([longer], at(21, 30)).state).toMatchObject({ by: { endsAt: at(22) } });
-    const released = booking(1, { seats: [{ ...seat, releasedAt: at(19, 5) }] });
+    const released = booking(1, { seats: [seat({ releasedAt: at(19, 5) })] });
     expect(firstStation([released]).state.kind).toBe('free');
+  });
+
+  it('is in use the moment a playing squad moves there, though its clock is seconds behind', () => {
+    const secondsAhead = '2026-12-26T13:40:05Z';
+    const moved = booking(1, {
+      seats: [
+        seat({ stationId: idOf(402), releasedAt: secondsAhead }),
+        seat({ startsAt: secondsAhead }),
+      ],
+    });
+    expect(firstStation([moved])).toMatchObject({ state: { kind: 'in_use' }, next: null });
   });
 
   it('is free under a booking that was cancelled, finished or never confirmed', () => {
@@ -111,6 +125,55 @@ describe('isTakenDuring', () => {
   it('is over with the booking', () => {
     const cancelled = booking(1, { status: 'cancelled' });
     expect(isTakenDuring([cancelled], idOf(401), EVENING, NOW)).toBe(false);
+  });
+});
+
+describe('currentSeats', () => {
+  const left = seat({ releasedAt: at(19, 30) });
+  const second = seat({
+    stationId: idOf(402),
+    stationLabel: 'PS5-02',
+    startsAt: at(19, 30),
+  });
+
+  it('leaves out the station a squad moved away from', () => {
+    expect(currentSeats(booking(1, { seats: [left, second] }))).toEqual([second]);
+  });
+
+  it('are the last ones it had once it has none', () => {
+    const ended = { ...second, releasedAt: at(20) };
+    const third = { ...ended, stationId: idOf(403), stationLabel: 'PS5-03' };
+    expect(currentSeats(booking(1, { seats: [left, ended, third] }))).toEqual([ended, third]);
+  });
+});
+
+describe('stationsToMoveTo', () => {
+  const labels = (playing: PartnerBooking, others = [playing], now = NOW) =>
+    stationsToMoveTo(CAFE, playing, seat(), others, now).map(
+      ({ station, isTaken }) => `${station.label}${isTaken ? ' taken' : ''}`,
+    );
+
+  it('are the others of its tier in service, though the app does not sell them', () => {
+    expect(labels(booking(1))).toEqual(['PS5-02']);
+  });
+
+  it('are taken by what overlaps the time that is left, and only that', () => {
+    const on402 = (from: number, to: number) => {
+      const times = { startsAt: at(from), endsAt: at(to) };
+      const seats = [seat({ stationId: idOf(402), stationLabel: 'PS5-02', ...times })];
+      return booking(2, { ...times, seats });
+    };
+    const playing = booking(1);
+    expect(labels(playing, [playing, on402(20, 22)])).toEqual(['PS5-02 taken']);
+    expect(labels(playing, [playing, on402(21, 22)])).toEqual(['PS5-02']);
+    expect(labels(playing, [playing, on402(18, 20)], at(20))).toEqual(['PS5-02']);
+  });
+
+  it('are never one the squad has left, which the database refuses', () => {
+    const moved = booking(1, {
+      seats: [seat({ stationId: idOf(402), releasedAt: at(19, 5) }), seat({ startsAt: at(19, 5) })],
+    });
+    expect(labels(moved)).toEqual([]);
   });
 });
 

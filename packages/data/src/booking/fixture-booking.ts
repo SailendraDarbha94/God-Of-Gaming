@@ -12,8 +12,8 @@ import {
   type AvailabilityRequest,
   type AvailabilitySlot,
   type BookingRequest,
-  type BookingSeat,
   type IsoInstant,
+  type PartnerBookingSeat,
   type PartnerTier,
   type Station,
   type Uuid,
@@ -23,7 +23,7 @@ import type { Clock } from '../clock';
 import { instantFromEpochMs } from '../columns';
 import type { SessionReader } from '../fixtures/session-store';
 import { settle } from '../fixtures/settle';
-import { NEW_COUNTER_COLUMNS } from '../fixtures/stored-booking';
+import { BookingRow, NEW_COUNTER_COLUMNS } from '../fixtures/stored-booking';
 import {
   byLabel,
   releaseSeats,
@@ -81,13 +81,14 @@ export class FixtureBookingRepository implements BookingRepository {
       this.sweep();
       return [...this.world.bookings.values()]
         .filter((stored) => stored.userId === userId)
-        .map((stored) => stored.booking)
+        .map(({ booking, counter }) =>
+          Booking.parse({ ...booking, cafeCancelReason: counter.cancelReason }),
+        )
         .sort(
           (a, b) =>
             Date.parse(b.startsAt) - Date.parse(a.startsAt) ||
             Date.parse(b.createdAt) - Date.parse(a.createdAt),
-        )
-        .map((booking) => Booking.parse(booking));
+        );
     });
   }
 
@@ -187,7 +188,7 @@ export class FixtureBookingRepository implements BookingRepository {
       throw new BookingError('not_enough_seats', 'not enough free seats');
     }
 
-    const booking = Booking.parse({
+    const booking = BookingRow.parse({
       id: this.world.nextId('booking'),
       cafe: { id: cafe.id, slug: cafe.slug, name: cafe.name },
       tier: { id: tier.id, name: tier.name, kind: tier.kind },
@@ -202,12 +203,15 @@ export class FixtureBookingRepository implements BookingRepository {
       lockFeePaise: 0,
       holdExpiresAt: holdExpiresAt(now),
       source: 'app',
-      seats: stations.map((station): BookingSeat => ({
+      seats: stations.map((station): PartnerBookingSeat => ({
         stationId: station.id,
         stationLabel: station.label,
+        startsAt,
+        endsAt,
         releasedAt: null,
       })),
       createdAt: now,
+      cafeCancelReason: null,
     });
     this.world.bookings.set(booking.id, {
       userId,
@@ -266,7 +270,7 @@ export class FixtureBookingRepository implements BookingRepository {
   }
 
   private sweep(): void {
-    this.world.expireHolds(this.now());
+    this.world.sweep(this.now());
   }
 
   private requireCaller(): AuthSession {

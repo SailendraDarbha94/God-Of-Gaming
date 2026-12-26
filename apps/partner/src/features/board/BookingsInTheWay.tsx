@@ -21,11 +21,14 @@ interface Props {
   noneLeft?: string;
   /** Which of the app bookings still to come or under way it is about; all of them without it. */
   isInTheWay?: (booking: PartnerBooking) => boolean;
+  /** Whether another station would do, as it does for a repair and not for a closure. */
+  canMove?: boolean;
 }
 
 /**
  * The app bookings that a repair, a closure or new hours would leave without a station, each with the
- * way to cancel it. Read when it is needed, and as far ahead as the app sells.
+ * way to cancel it, or to move it where that helps. Read when it is needed, and as far ahead as the app
+ * sells.
  */
 export function BookingsInTheWay({
   cafe,
@@ -33,6 +36,7 @@ export function BookingsInTheWay({
   refusal,
   noneLeft = copy.nothingInTheWay,
   isInTheWay = () => true,
+  canMove = false,
 }: Props) {
   const now = useNow();
   const ahead = useBookingsAhead(cafe, now);
@@ -40,7 +44,7 @@ export function BookingsInTheWay({
     (booking) => isUpcomingAppBooking(booking, now) && isInTheWay(booking),
   );
 
-  // A cancelled one leaves the list, and the keyboard's place on the page with it.
+  // A cancelled or moved one leaves the list, and the keyboard's place on the page with it.
   const heading = useRef<HTMLHeadingElement>(null);
   const count = found?.length ?? 0;
   const lastCount = useRef(count);
@@ -67,7 +71,15 @@ export function BookingsInTheWay({
             {noneLeft}
           </p>
         ) : (
-          <BookingCards bookings={found} now={now} isDated acknowledging={null} />
+          <BookingCards
+            bookings={found}
+            cafe={cafe}
+            others={ahead.data ?? []}
+            now={now}
+            isDated
+            acknowledging={null}
+            only={canMove ? ['move', 'cancel'] : ['cancel']}
+          />
         )
       ) : ahead.isError ? (
         <p role="alert" className="text-danger text-sm">

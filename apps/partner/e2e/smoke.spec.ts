@@ -8,11 +8,11 @@ const CODE = '123456';
 const BOOKING_CODE = '910001';
 
 /**
- * M3's acceptance (docs/spec/iteration-2/01-scope.md), with the walk-in it left to M4. The clock is a
- * Saturday evening, so the sample bookings, which are placed around it, fall on the day the cafe is open
- * whenever this runs.
+ * The acceptance of M3 and M5 (docs/spec/iteration-2/01-scope.md), with M4's walk-in between them. The
+ * clock is a Saturday evening, so the sample bookings, which are placed around it, fall on the day the
+ * cafe is open whenever this runs.
  */
-test('staff see a new booking, mark it as seen, find it by its code and block a walk-in', async ({
+test('staff take a booking from the alert to the end of the visit, and block a walk-in', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-26T19:10:00+05:30') });
@@ -45,9 +45,10 @@ test('staff see a new booking, mark it as seen, find it by its code and block a 
     await expect(page).toHaveTitle(/Board · Pixel Den$/);
   });
 
+  const search = page.getByLabel('Find a booking by its code');
+  const results = page.getByRole('region', { name: 'Bookings with this code' });
+
   await test.step('its code finds it', async () => {
-    const search = page.getByLabel('Find a booking by its code');
-    const results = page.getByRole('region', { name: 'Bookings with this code' });
     await search.fill(BOOKING_CODE.slice(0, 3));
     await expect(results).toHaveCount(0);
     await search.fill(BOOKING_CODE);
@@ -68,6 +69,39 @@ test('staff see a new booking, mark it as seen, find it by its code and block a 
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(station).toContainText('In use until 8:10 pm, Walk-in');
     await expect(station.getByRole('button', { name: 'Walk-in' })).toHaveCount(0);
+  });
+
+  const visit = results.getByRole('listitem');
+  const waitedFor = page.getByRole('listitem').filter({ hasText: 'PS5-03' }).first();
+
+  await test.step('the squad is here early: its code finds it, and one tap checks it in', async () => {
+    await search.fill(BOOKING_CODE);
+    await visit.getByRole('button', { name: 'Check in' }).click();
+    await expect(visit).toContainText('Checked in');
+    await expect(visit.getByRole('button', { name: 'Check in' })).toHaveCount(0);
+  });
+
+  await test.step('it moves to another station, but not to the one with the walk-in', async () => {
+    await expect(visit).toContainText('PS5 Lounge · PS5-01');
+    await visit.getByRole('button', { name: 'Move' }).click();
+    const targets = visit.getByRole('group', { name: 'Move PS5-01 to' });
+    await expect(targets.getByRole('button', { name: 'PS5-02' })).toBeDisabled();
+    await targets.getByRole('button', { name: 'PS5-03' }).click();
+    await expect(visit).toContainText('PS5 Lounge · PS5-03');
+    await search.clear();
+    await expect(waitedFor).toContainText(`Next: 7:30 pm, ${BOOKING_CODE}`);
+  });
+
+  await test.step('completing it frees the station', async () => {
+    await search.fill(BOOKING_CODE);
+    await visit.getByRole('button', { name: 'Complete' }).click();
+    await expect(visit).toContainText('Complete it now? PS5-03 is free at once.');
+    await visit.getByRole('button', { name: 'Complete', exact: true }).click();
+    await expect(visit).toContainText('Completed');
+    await expect(visit.getByRole('button')).toHaveCount(0);
+    await search.clear();
+    await expect(waitedFor).toContainText('Free');
+    await expect(waitedFor).not.toContainText(BOOKING_CODE);
   });
 
   await test.step('the tab takes the name of the next page', async () => {

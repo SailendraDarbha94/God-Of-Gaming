@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   actionName,
+  addedTime,
   blockedMessage,
   boardTitle,
   bookedFrom,
@@ -11,11 +12,15 @@ import {
   formatSpan,
   inUse,
   listedTotal,
+  moreTimeNote,
   newBookingMessage,
   nextUp,
+  noShowQuestion,
+  overdue,
+  stationList,
   statusLabel,
 } from './copy';
-import { at, booking, idOf, NOW } from './test-booking';
+import { at, booking, idOf, NOW, seat } from './test-booking';
 
 const BOOKING = booking(1, { seatCount: 2, code: '9000A1' });
 const WALK_IN = booking(2, { source: 'counter', blockKind: 'walk_in', totalPaise: 0 });
@@ -82,8 +87,8 @@ describe('what the counter reads around a block', () => {
   });
 
   it('asks before it ends or cancels one, about one station or several', () => {
-    expect(endQuestion(WALK_IN)).toBe('End it now? PS5-01 is free at once.');
-    expect(endQuestion(PHONE)).toBe('End it now? STD-05 and STD-06 are free at once.');
+    expect(endQuestion(WALK_IN, NOW)).toBe('End it now? PS5-01 is free at once.');
+    expect(endQuestion(PHONE, NOW)).toBe('End it now? STD-05 and STD-06 are free at once.');
     expect(cancelBlockQuestion(PHONE)).toBe(
       'Cancel this block? The app can sell STD-05 and STD-06 again.',
     );
@@ -96,6 +101,44 @@ describe('what the counter reads around a block', () => {
 
   it('says why a longer walk-in is not on offer', () => {
     expect(bookedFrom(at(20), NOW)).toBe('The next booking on it starts Sat 8:00 pm.');
+  });
+});
+
+describe('what the counter reads around a visit', () => {
+  const AFTER = at(21, 5);
+
+  it('asks before it completes a booking or marks a no-show, and says what that frees', () => {
+    expect(endQuestion(BOOKING, NOW)).toBe('Complete it now? PS5-01 is free at once.');
+    expect(noShowQuestion(BOOKING, NOW)).toBe(
+      'Nobody came? You cannot take this back. PS5-01 is free at once.',
+    );
+  });
+
+  it('says nothing about the stations of a booking whose time is over', () => {
+    expect(endQuestion(BOOKING, AFTER)).toBe('Complete it now?');
+    expect(noShowQuestion(BOOKING, AFTER)).toBe('Nobody came? You cannot take this back.');
+  });
+
+  it('says why a booking needs attention: a late squad, or a visit nobody noted', () => {
+    expect(overdue(BOOKING, NOW)).toBe('Sat 7:00 pm, not checked in');
+    expect(overdue(BOOKING, AFTER)).toBe('Sat 7:00 pm. Did they come?');
+  });
+
+  it('names the station a squad is on, not the one it left', () => {
+    const moved = {
+      ...BOOKING,
+      seats: [
+        seat({ releasedAt: at(19, 5) }),
+        seat({ stationId: idOf(403), stationLabel: 'PS5-03' }),
+      ],
+    };
+    expect(stationList(moved)).toBe('PS5-03');
+    expect(endQuestion(moved, NOW)).toBe('Complete it now? PS5-03 is free at once.');
+  });
+
+  it("says whose time a block is, which has no booking's name on it", () => {
+    expect(moreTimeNote(BOOKING)).toBe('More time for 9000A1');
+    expect(addedTime(WALK_IN)).toBe('Added: PS5-01 is theirs until 9:00 pm.');
   });
 });
 

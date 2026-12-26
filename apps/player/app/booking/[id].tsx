@@ -17,6 +17,8 @@ import { confirmCancel } from '../../src/features/booking/confirmCancel';
 import {
   BOOKING_CANCEL_LABELS,
   bookingErrorMessage,
+  cancelledByCafe,
+  graceNotice,
   rateChangedNotice,
 } from '../../src/features/booking/copy';
 import { hasStarted } from '../../src/features/booking/history';
@@ -124,6 +126,10 @@ export default function BookingScreen() {
       ? rateChangedNotice(quoted, booking)
       : null;
 
+  const cafeCancelled = cancelledByCafe(booking);
+  // The cafe comes from the catalog, so without a connection the sentence is missing, not wrong.
+  const grace = cafe.data ? graceNotice(booking, cafe.data.noShowGraceMinutes, now) : null;
+
   const onConfirm = () => {
     setNotice(null);
     confirm.mutate(booking.id, {
@@ -204,6 +210,18 @@ export default function BookingScreen() {
           />
         </View>
       ) : null}
+
+      {cafeCancelled === null ? null : (
+        <View style={styles.message}>
+          <Notice tone="error" message={cafeCancelled} />
+        </View>
+      )}
+
+      {grace === null ? null : (
+        <Text variant="caption" tone="muted" style={styles.message}>
+          {grace}
+        </Text>
+      )}
 
       <BookingSummary
         code={bookingCode(booking.id)}

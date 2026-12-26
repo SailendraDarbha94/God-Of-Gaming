@@ -89,6 +89,10 @@ export const COUNTER_RULES = {
   extendMaxMinutes: 240,
   /** How long after its end a block can still be extended. */
   extendAfterEndMinutes: 30,
+  /** How long before its start a squad can be checked in. */
+  checkInEarlyMinutes: 30,
+  /** How long after its end a booking can still be checked in or marked a no-show. */
+  resolveWithinHours: 24,
   noteMax: 200,
   reasonMin: 3,
   reasonMax: 200,

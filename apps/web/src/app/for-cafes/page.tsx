@@ -26,8 +26,8 @@ const BENEFITS = [
     text: 'Launch nights, tournaments and late-night rates go on the events page and in the app. GTA VI night is a good first one.',
   },
   {
-    title: 'Counter tool later',
-    text: 'A counter view for walk-ins and your bookings comes after launch. Tell us what it needs to do.',
+    title: 'A board for your counter',
+    text: 'It runs in the browser of your counter PC or your phone. See which stations are free and what the app has booked, block a walk-in in two taps, and check squads in when they arrive.',
   },
 ] as const;
 

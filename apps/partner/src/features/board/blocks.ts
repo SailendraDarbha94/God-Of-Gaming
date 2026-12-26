@@ -6,6 +6,7 @@ import {
   type CounterBlockInput,
   type IsoInstant,
   type Minutes,
+  type PartnerBooking,
   type PartnerTier,
   type Uuid,
 } from '@gog/domain';
@@ -13,10 +14,13 @@ import {
 import { fromLocalInput, nextHalfHour, toLocalInput } from '@/lib/local-time';
 import { numberFrom } from '@/lib/numbers';
 
+import { moreTimeNote } from './copy';
+import { currentSeats } from './floor';
+
 /** How long a walk-in may play, each one tap away. */
 export const WALK_IN_MINUTES: readonly Minutes[] = [30, 60, 120, 180];
 
-/** What "Extend" offers. */
+/** What "Extend" and "Add time" offer. */
 export const EXTENSION_MINUTES: readonly Minutes[] = [15, 30, 60, 120];
 
 /** What the full form offers: quarters of an hour up to two hours, then half hours up to twelve. */
@@ -34,6 +38,23 @@ export function endOfWalkIn(now: IsoInstant, minutes: Minutes): IsoInstant {
 /** Whether it is over by the time something else starts on the station. */
 export function isOverBy(endsAt: IsoInstant, freeUntil: IsoInstant | null): boolean {
   return freeUntil === null || Date.parse(endsAt) <= Date.parse(freeUntil);
+}
+
+/**
+ * More time for a squad that booked in the app: a block after its booking, on the stations it has then,
+ * because a booking keeps the times and the price that were agreed. The note says whose time it is.
+ */
+export function moreTimeFor(booking: PartnerBooking, minutes: Minutes): CounterBlockInput {
+  return {
+    cafeId: booking.cafe.id,
+    tierId: booking.tier.id,
+    stationIds: currentSeats(booking).map(({ stationId }) => stationId),
+    seatCount: null,
+    startsAt: booking.endsAt,
+    durationMinutes: minutes,
+    kind: 'walk_in',
+    note: moreTimeNote(booking),
+  };
 }
 
 /** The full form as it is typed. */

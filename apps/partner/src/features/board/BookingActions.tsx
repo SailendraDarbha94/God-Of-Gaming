@@ -2,13 +2,12 @@
 
 import {
   counterActions,
-  formatDuration,
   validateCafeCancellation,
   type CounterAction,
   type IsoInstant,
   type PartnerBooking,
+  type PartnerCafe,
 } from '@gog/domain';
-import type { UseMutationResult } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 
 import { ConfirmButton } from '@/components/ConfirmButton';
@@ -18,102 +17,67 @@ import { useForm } from '@/components/form/useForm';
 import { useInPlace } from '@/components/useInPlace';
 import { saveErrorMessage } from '@/lib/save-error';
 
-import { EXTENSION_MINUTES } from './blocks';
-import { actionName, cancelBlockQuestion, copy, endQuestion } from './copy';
-import { useCancelAsCafe, useCompleteBooking, useExtendBlock } from './queries';
+import { apply, Refusal, type ActionProps } from './action-parts';
+import { actionName, cancelBlockQuestion, copy, endQuestion, noShowQuestion } from './copy';
+import { AddTime, Extend } from './MoreTime';
+import { MoveSeat } from './MoveSeat';
+import { useCancelAsCafe, useCheckIn, useCompleteBooking, useMarkNoShow } from './queries';
 import { SeenButton, type Acknowledging } from './SeenButton';
 
-interface ActionProps {
-  booking: PartnerBooking;
-  onDone: () => void;
-}
-
-/**
- * Makes the change, then `onDone`. Not by the mutation's own callback, which is dropped when what
- * changed also took the button off the page.
- */
-function apply<T>(
-  change: UseMutationResult<PartnerBooking, Error, T>,
-  input: T,
-  onDone: () => void,
-): void {
-  change.mutateAsync(input).then(onDone, () => undefined);
-}
-
-/** What is wrong, on a line of its own below the buttons. */
-function Refusal({ children }: { children: string | null }) {
+/** The squad is at the desk. One tap, because a queue may be behind it. */
+function CheckIn({ booking, onDone }: ActionProps) {
+  const checkIn = useCheckIn(booking);
   return (
-    <p role="alert" className="text-danger w-full text-sm empty:hidden">
-      {children}
-    </p>
-  );
-}
-
-function Extend({ booking, onDone }: ActionProps) {
-  const { isOpen, open, close, openerRef, contentRef } = useInPlace();
-  const extend = useExtendBlock(booking);
-  const refusal = extend.isError
-    ? saveErrorMessage(extend.error, { not_enough_seats: copy.extendTaken })
-    : null;
-
-  if (!isOpen) {
-    return (
-      <>
-        <button
-          ref={openerRef}
-          type="button"
-          aria-label={actionName(copy.extend, booking)}
-          aria-disabled={extend.isPending}
-          onClick={() => {
-            if (!extend.isPending) {
-              open();
-            }
-          }}
-          className="btn btn-secondary aria-disabled:opacity-60"
-        >
-          {copy.extend}
-        </button>
-        <Refusal>{refusal}</Refusal>
-      </>
-    );
-  }
-  return (
-    <div
-      ref={contentRef}
-      role="group"
-      aria-label={copy.extendLead}
-      className="flex w-full flex-wrap items-center gap-2"
-    >
-      <p className="w-full text-sm">{copy.extendLead}</p>
-      {EXTENSION_MINUTES.map((minutes) => (
-        <button
-          key={minutes}
-          type="button"
-          onClick={() => {
-            close();
-            apply(extend, minutes, onDone);
-          }}
-          className="btn btn-primary"
-        >
-          {formatDuration(minutes)}
-        </button>
-      ))}
-      <button type="button" onClick={close} className="btn btn-secondary">
-        {copy.keep}
+    <>
+      <button
+        type="button"
+        aria-label={actionName(copy.checkIn, booking)}
+        aria-disabled={checkIn.isPending}
+        onClick={() => {
+          if (!checkIn.isPending) {
+            apply(checkIn, undefined, onDone);
+          }
+        }}
+        className="btn btn-primary aria-disabled:opacity-60"
+      >
+        {copy.checkIn}
       </button>
-    </div>
+      <Refusal>{checkIn.isError ? saveErrorMessage(checkIn.error) : null}</Refusal>
+    </>
   );
 }
 
-function EndNow({ booking, onDone }: ActionProps) {
-  const complete = useCompleteBooking(booking);
+function NoShow({ booking, now, onDone }: ActionProps & { now: IsoInstant }) {
+  const noShow = useMarkNoShow(booking);
   return (
     <>
       <ConfirmButton
-        label={copy.endNow}
-        name={actionName(copy.endNow, booking)}
-        question={endQuestion(booking)}
-        confirmLabel={copy.endNow}
+        label={copy.noShow}
+        name={actionName(copy.noShow, booking)}
+        question={noShowQuestion(booking, now)}
+        confirmLabel={copy.noShow}
+        keepLabel={copy.keep}
+        isPending={noShow.isPending}
+        onConfirm={() => {
+          apply(noShow, undefined, onDone);
+        }}
+      />
+      <Refusal>{noShow.isError ? saveErrorMessage(noShow.error) : null}</Refusal>
+    </>
+  );
+}
+
+/** Ends a block early, or completes the booking of a squad that was checked in. */
+function Complete({ booking, now, onDone }: ActionProps & { now: IsoInstant }) {
+  const complete = useCompleteBooking(booking);
+  const label = booking.source === 'app' ? copy.complete : copy.endNow;
+  return (
+    <>
+      <ConfirmButton
+        label={label}
+        name={actionName(label, booking)}
+        question={endQuestion(booking, now)}
+        confirmLabel={label}
         keepLabel={copy.keep}
         isPending={complete.isPending}
         onConfirm={() => {
@@ -203,25 +167,44 @@ function CancelBooking({ booking, onDone }: ActionProps) {
   );
 }
 
-interface Props extends ActionProps {
+/** What the buttons need to know besides the booking, the same for every card on a screen. */
+export interface CounterContext {
+  cafe: PartnerCafe;
+  /** What is known to be on the cafe's stations, to say which ones are taken. */
+  others: readonly PartnerBooking[];
   now: IsoInstant;
-  /** `null` where nobody can mark it as seen: for the operator, and away from the board. */
+  /** `null` where nobody can mark a booking as seen: for the operator, and away from the board. */
   acknowledging: Acknowledging | null;
 }
 
+interface Props extends ActionProps, CounterContext {
+  /** Where a screen is about something in particular, the only buttons it offers. */
+  only?: readonly CounterAction[] | undefined;
+}
+
 /** What the counter can do with a booking or block now (`counterActions`), one button each. */
-export function BookingActions({ booking, now, acknowledging, onDone }: Props) {
-  const actions = counterActions(booking, now).filter(
-    (action) => action !== 'acknowledge' || acknowledging !== null,
+export function BookingActions({ booking, cafe, others, now, acknowledging, only, onDone }: Props) {
+  const actions = counterActions(booking, now, cafe).filter(
+    (action) =>
+      (action !== 'acknowledge' || acknowledging !== null) &&
+      (only === undefined || only.includes(action)),
   );
   const action = (name: CounterAction) => {
     switch (name) {
       case 'acknowledge':
         return acknowledging === null ? null : <SeenButton booking={booking} {...acknowledging} />;
+      case 'check_in':
+        return <CheckIn booking={booking} onDone={onDone} />;
+      case 'no_show':
+        return <NoShow booking={booking} now={now} onDone={onDone} />;
       case 'extend':
         return <Extend booking={booking} onDone={onDone} />;
+      case 'add_time':
+        return <AddTime booking={booking} onDone={onDone} />;
+      case 'move':
+        return <MoveSeat booking={booking} cafe={cafe} others={others} now={now} onDone={onDone} />;
       case 'complete':
-        return <EndNow booking={booking} onDone={onDone} />;
+        return <Complete booking={booking} now={now} onDone={onDone} />;
       case 'cancel':
         return booking.source === 'app' ? (
           <CancelBooking booking={booking} onDone={onDone} />

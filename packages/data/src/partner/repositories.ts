@@ -142,6 +142,22 @@ export interface CounterRepository {
    * booking, and from half an hour after the block ended.
    */
   extendBlock(bookingId: Uuid, minutes: Minutes): Promise<PartnerBooking>;
+  /**
+   * The squad of an app booking is at the desk; that also marks the booking as seen. From half an hour
+   * before the start until a day after the end, `invalid_state` outside that and for a block.
+   */
+  checkIn(bookingId: Uuid): Promise<PartnerBooking>;
+  /**
+   * The squad never came, which frees its stations. Only once the booking's grace period is over, and
+   * until a day after its end; `invalid_state` before, after, once checked in, and for a block.
+   */
+  markNoShow(bookingId: Uuid): Promise<PartnerBooking>;
+  /**
+   * Moves one station of a booking or block to another of its tier for the time that is left, at the
+   * same price. `not_enough_seats` when that one is taken then; `invalid_input` when it is out of
+   * service, of another tier, or one this booking was on before.
+   */
+  moveSeat(bookingId: Uuid, fromStationId: Uuid, toStationId: Uuid): Promise<PartnerBooking>;
   /** Ends it, and before its time that frees the stations. An app booking must be checked in. */
   complete(bookingId: Uuid): Promise<PartnerBooking>;
   /** Cancels a booking or block for the cafe. The player reads the reason, so only a block needs none. */

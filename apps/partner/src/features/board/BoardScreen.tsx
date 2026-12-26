@@ -18,14 +18,17 @@ import { saveErrorMessage } from '@/lib/save-error';
 import { useNow } from '@/lib/useNow';
 
 import { cancelledByPlayer, newBookings } from './alerts';
+import { needingAttention } from './attention';
+import type { CounterContext } from './BookingActions';
 import { SearchResults } from './BookingCard';
 import { CodeSearch } from './CodeSearch';
 import { boardTitle, copy, pollErrorMessage } from './copy';
 import { boardDays } from './floor';
 import { FloorView } from './FloorView';
 import { ListView } from './ListView';
+import { NeedsAttention } from './NeedsAttention';
 import { NewBookings } from './NewBookings';
-import { useAcknowledge, useBoard } from './queries';
+import { useAcknowledge, useBoard, useEarlierBookings } from './queries';
 import { searchByCode } from './search';
 import type { Acknowledging } from './SeenButton';
 import { SoundOff } from './SoundOff';
@@ -101,6 +104,7 @@ function Board({ cafe }: { cafe: PartnerCafe }) {
   const now = useNow();
   const board = useBoard(cafe, now);
   const bookings = board.data ?? NO_BOOKINGS;
+  const earlier = useEarlierBookings(cafe, now).data ?? NO_BOOKINGS;
   const waiting = newBookings(bookings, now);
   const { cancelled, dismiss } = useCancelled(bookings);
 
@@ -122,6 +126,8 @@ function Board({ cafe }: { cafe: PartnerCafe }) {
             seen.mutate(marked.slice(0, COUNTER_RULES.acknowledgeMaxIds).map(({ id }) => id));
           },
         };
+
+  const counter: CounterContext = { cafe, others: bookings, now, acknowledging };
 
   const [typed, setTyped] = useState('');
   const found = searchByCode(bookings, typed);
@@ -169,6 +175,13 @@ function Board({ cafe }: { cafe: PartnerCafe }) {
             {saveErrorMessage(seen.error)}
           </p>
         ) : null}
+        <NeedsAttention
+          overdueBookings={needingAttention([...earlier, ...bookings], now, cafe)}
+          {...counter}
+          onDone={() => {
+            heading.current?.focus({ preventScroll: true });
+          }}
+        />
       </div>
 
       <div className="my-6 grid items-start gap-6 lg:grid-cols-2">
@@ -187,14 +200,13 @@ function Board({ cafe }: { cafe: PartnerCafe }) {
               <h2 className="page-title mb-3 max-lg:sr-only">{copy.list}</h2>
               <ListView
                 days={boardDays(cafe.hours, bookings, boardRange(cafe.hours, now), now)}
-                now={now}
-                acknowledging={acknowledging}
+                {...counter}
               />
             </section>
           </div>
         </>
       ) : (
-        <SearchResults found={found} now={now} acknowledging={acknowledging} />
+        <SearchResults found={found} {...counter} />
       )}
     </>
   );

@@ -92,6 +92,7 @@ describe('booking schemas', () => {
       source: 'app',
       seats: [seat],
       createdAt: NOW,
+      cafeCancelReason: null,
     };
     expect(Booking.parse(booking)).toEqual(booking);
     expect(Booking.safeParse({ ...booking, status: 'pending' }).success).toBe(false);

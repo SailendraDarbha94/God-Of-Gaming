@@ -1,7 +1,7 @@
 import { BookingError } from '@gog/domain';
 import { describe, expect, it } from 'vitest';
 
-import { bookingErrorMessage, rateChangedNotice } from './copy';
+import { bookingErrorMessage, cancelledByCafe, graceNotice, rateChangedNotice } from './copy';
 
 describe('bookingErrorMessage', () => {
   it("names the cafe's notice when a hold is refused for its start", () => {
@@ -21,6 +21,47 @@ describe('bookingErrorMessage', () => {
     expect(bookingErrorMessage(new Error('boom'), 180)).toBe(
       'Something went wrong. Please try again.',
     );
+  });
+});
+
+describe('cancelledByCafe', () => {
+  it("gives the cafe's reason", () => {
+    expect(cancelledByCafe({ status: 'cancelled', cafeCancelReason: 'The power is out' })).toBe(
+      'Cancelled by the cafe: The power is out',
+    );
+  });
+
+  it('says nothing when the player cancelled, or nobody did', () => {
+    expect(cancelledByCafe({ status: 'cancelled', cafeCancelReason: null })).toBeNull();
+    expect(cancelledByCafe({ status: 'confirmed', cafeCancelReason: null })).toBeNull();
+  });
+});
+
+describe('graceNotice', () => {
+  // 7:30 pm in Bengaluru.
+  const booked = {
+    status: 'confirmed',
+    startsAt: '2026-12-26T14:00:00Z',
+    holdExpiresAt: null,
+  } as const;
+  const NOTICE =
+    'Running late? The cafe keeps your seats until 7:45 pm, 15 min after the start. Then it can give them to someone else.';
+
+  it("states the cafe's grace period, before the booking is confirmed too", () => {
+    expect(graceNotice(booked, 15, '2026-12-26T10:00:00Z')).toBe(NOTICE);
+    const held = { ...booked, status: 'held', holdExpiresAt: '2026-12-26T10:10:00Z' } as const;
+    expect(graceNotice(held, 15, '2026-12-26T10:00:00Z')).toBe(NOTICE);
+    expect(graceNotice(held, 15, '2026-12-26T10:10:00Z')).toBeNull();
+  });
+
+  it('stays for a squad that is late, until the time is over', () => {
+    expect(graceNotice(booked, 15, '2026-12-26T14:14:00Z')).toBe(NOTICE);
+    expect(graceNotice(booked, 15, '2026-12-26T14:15:00Z')).toBeNull();
+  });
+
+  it('is not for a booking that no longer stands', () => {
+    const cancelled = { ...booked, status: 'cancelled' } as const;
+    expect(graceNotice(cancelled, 15, '2026-12-26T10:00:00Z')).toBeNull();
   });
 });
 

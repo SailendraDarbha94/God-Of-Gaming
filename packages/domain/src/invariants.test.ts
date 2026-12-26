@@ -59,6 +59,7 @@ function heldBooking(
       releasedAt: null,
     })),
     createdAt: '2026-11-04T10:00:00Z',
+    cafeCancelReason: null,
   };
 }
 

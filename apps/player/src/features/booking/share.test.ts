@@ -34,6 +34,7 @@ function booking(overrides: Partial<Booking> = {}): Booking {
     source: 'app',
     seats: [],
     createdAt: '2026-11-21T07:00:00Z',
+    cafeCancelReason: null,
     ...overrides,
   };
 }

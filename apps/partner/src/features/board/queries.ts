@@ -19,6 +19,7 @@ import {
 import { cafeKeys, useCafeWrite } from '@/features/cafes/queries';
 import { getRepositories } from '@/lib/repositories';
 
+import { earlierRange } from './attention';
 import { rangesAhead } from './upcoming';
 
 /** How a screen that is watched all shift keeps itself up to date, in the background too. */
@@ -33,6 +34,7 @@ export const boardKeys = {
   // The cafe's id in second place, where `useCafeWrite` looks for what to read again.
   from: (cafeId: Uuid, from: IsoInstant) => ['board', cafeId, from] as const,
   ahead: (cafeId: Uuid, from: IsoInstant) => ['board', cafeId, from, 'ahead'] as const,
+  earlier: (cafeId: Uuid, from: IsoInstant) => ['board', cafeId, from, 'earlier'] as const,
 };
 
 /** The board's bookings: today's and the next seven days', and every one that nobody has seen yet. */
@@ -54,6 +56,22 @@ export function useBoard(cafe: PartnerCafe, now: IsoInstant): UseQueryResult<Par
     },
     // A new day begins without an empty board in between.
     placeholderData: keepPreviousData,
+    ...POLLING,
+  });
+}
+
+/**
+ * What ended before the board's day began and can still be settled: last night's squads, the morning
+ * after. The board's own read says when there is no connection.
+ */
+export function useEarlierBookings(
+  cafe: PartnerCafe,
+  now: IsoInstant,
+): UseQueryResult<PartnerBooking[]> {
+  const range = earlierRange(cafe.hours, now);
+  return useQuery({
+    queryKey: boardKeys.earlier(cafe.id, range.to),
+    queryFn: () => getRepositories().counter.listBookings(cafe.id, range),
     ...POLLING,
   });
 }
@@ -117,5 +135,33 @@ export function useCancelAsCafe({
 }: PartnerBooking): UseMutationResult<PartnerBooking, Error, string | null> {
   return useCafeWrite(cafe.id, ({ counter }, reason: string | null) =>
     counter.cancelAsCafe(id, reason),
+  );
+}
+
+export function useCheckIn({
+  id,
+  cafe,
+}: PartnerBooking): UseMutationResult<PartnerBooking, Error, void> {
+  return useCafeWrite<void, PartnerBooking>(cafe.id, ({ counter }) => counter.checkIn(id));
+}
+
+export function useMarkNoShow({
+  id,
+  cafe,
+}: PartnerBooking): UseMutationResult<PartnerBooking, Error, void> {
+  return useCafeWrite<void, PartnerBooking>(cafe.id, ({ counter }) => counter.markNoShow(id));
+}
+
+export interface SeatMove {
+  fromStationId: Uuid;
+  toStationId: Uuid;
+}
+
+export function useMoveSeat({
+  id,
+  cafe,
+}: PartnerBooking): UseMutationResult<PartnerBooking, Error, SeatMove> {
+  return useCafeWrite(cafe.id, ({ counter }, { fromStationId, toStationId }: SeatMove) =>
+    counter.moveSeat(id, fromStationId, toStationId),
   );
 }

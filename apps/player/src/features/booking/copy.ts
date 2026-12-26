@@ -1,11 +1,15 @@
 import {
   BOOKING_RULES,
   BookingError,
+  addMinutes,
+  effectiveStatus,
   formatDuration,
+  formatIstTime,
   formatPaise,
   type Booking,
   type BookingErrorCode,
   type BookingStatus,
+  type IsoInstant,
   type Minutes,
   type Paise,
   type Squad,
@@ -70,6 +74,33 @@ export const CANCEL_CONFIRMATION = {
   message: 'Your seats go back on sale.',
   keep: 'Keep it',
 } as const;
+
+/** Why the cafe cancelled, in the words of its staff; `null` for every other booking. */
+export function cancelledByCafe({
+  status,
+  cafeCancelReason,
+}: Pick<Booking, 'status' | 'cafeCancelReason'>): string | null {
+  return status === 'cancelled' && cafeCancelReason !== null
+    ? `Cancelled by the cafe: ${cafeCancelReason}`
+    : null;
+}
+
+/**
+ * How long a late squad has, for a booking that still stands, until that time is over. From then on the
+ * cafe may mark the squad as a no-show, which frees the seats (ADR 0016).
+ */
+export function graceNotice(
+  booking: Pick<Booking, 'status' | 'startsAt' | 'holdExpiresAt'>,
+  graceMinutes: Minutes,
+  now: IsoInstant,
+): string | null {
+  const status = effectiveStatus(booking, now);
+  const until = addMinutes(booking.startsAt, graceMinutes);
+  if ((status !== 'held' && status !== 'confirmed') || Date.parse(until) <= Date.parse(now)) {
+    return null;
+  }
+  return `Running late? The cafe keeps your seats until ${formatIstTime(until)}, ${formatDuration(graceMinutes)} after the start. Then it can give them to someone else.`;
+}
 
 /** Shown on the hold screen when the rate changed between the review step and the hold. */
 export function rateChangedNotice(

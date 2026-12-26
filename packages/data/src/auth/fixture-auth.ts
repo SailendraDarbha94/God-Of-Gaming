@@ -93,7 +93,7 @@ export class FixtureAuthGateway implements AuthGateway {
       }
 
       const now = this.now();
-      this.world.expireHolds(now);
+      this.world.sweep(now);
       for (const stored of bookings.values()) {
         if (stored.userId !== userId) {
           continue;
