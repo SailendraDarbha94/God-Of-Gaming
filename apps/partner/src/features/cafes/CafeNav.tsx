@@ -38,7 +38,7 @@ export function CafeNav() {
       className="border-border bg-bg fixed inset-x-0 bottom-0 z-20 border-t md:static md:border-t-0 md:border-b"
     >
       <ul className="mx-auto flex w-full max-w-6xl md:gap-2 md:px-4">
-        <Tab href={`/cafes/${cafe.id}`} label={copy.overview} />
+        <Tab href={`/cafes/${cafe.id}/board`} label={copy.board} />
         <Tab href={`/cafes/${cafe.id}/listing`} label={copy.listing} />
         <Tab href={`/cafes/${cafe.id}/stations`} label={copy.stationsTitle} />
         {cafe.role === 'staff' ? null : <Tab href={`/cafes/${cafe.id}/team`} label={copy.team} />}

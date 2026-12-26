@@ -2,6 +2,22 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-26 — Iteration 2, M3: the counter board and the founder's list in the partner app
+
+The last of M3's parts: staff see a new booking and hear it, and the founder sees the ones that no cafe has noticed.
+
+- `apps/partner/src/features/board/`, `src/app/(app)/cafes/[cafeId]/board/` — the floor and the list, new bookings and "Seen", the alert sound, a player's cancellation, search by code, "Keep screen on". `floor.ts`, `alerts.ts` and `search.ts` hold the rules and their tests.
+- `src/features/ops/`, `src/app/(app)/ops/` — "Needs attention", with the player's number on request; `OperatorScreen`, which "New draft cafe" now shares.
+- `src/features/cafes/` — the board is where `/`, `/cafes`, the switcher and the navigation bar lead.
+- `src/lib/clock.ts`, `useNow.ts` — the server's time for the screens, the same clock the repositories had.
+- `e2e/smoke.spec.ts` — M3's acceptance as an end-to-end test, which CI's existing step runs.
+- `apps/web/src/app/privacy/`, `apps/partner/src/app/privacy/` — what a cafe receives about a booking, and that the platform can look up a player's number to reach them about one (ADR 0017). Both stay drafts.
+- `docs/spec/09-partner-app.md`, `README.md` — status, decisions, findings and layout.
+- Differs from the plan (`iteration-2/05-partner-app.md`): the walk-in that M3's acceptance names comes with M4, which has its database functions; arrow keys between stations come with the first action on them, M4 too; nothing links to the read-only overview any more; dates in the banner read "Sat, 28 Nov", as everywhere else.
+- Evidence (26 December): Vitest and the end-to-end tests pass. In Chromium at 360 and 1,366 px there is no horizontal scroll. Against the pinned CLI's stack, from the browser: bookings a player made one and twelve days ahead reached an open board with the next poll, 30 seconds at most, with the sound and the title; "Mark all seen"; the player's cancellation, once, with the sound; no connection and back; sound off after a reload and in a new tab; someone removed from the cafe while its board was open; the founder's list, the number it shows on request and its line in the audit log.
+- Measured (26 December, Chrome 159 on Linux): a hidden tab keeps polling, every 31 seconds for the eight and a half minutes it was watched (`09-partner-app.md`, Status, M3).
+- Not done: nobody has listened to the sound, because the test machine has no speakers; that it plays was read from the calls to the Web Audio API. Windows, Edge, Android, iOS, a locked phone, a screen reader and a hosted project are the by-hand checks of `iteration-2/06-verification.md`, and still to do.
+
 ## 2026-12-26 — Iteration 2, M3: the booking code, and the counter in the shared packages
 
 The second of M3's parts: both apps read the same code off a booking, and the partner app has everything the board needs to show, on a stack and on sample data.

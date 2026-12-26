@@ -9,7 +9,7 @@ import { onlyCafeId } from './home';
 import { useMyCafes } from './queries';
 
 /**
- * `/` for someone signed in (the shell sends everyone else to sign-in): their one cafe, or the list.
+ * `/` for someone signed in (the shell sends everyone else to sign-in): their one cafe's board, or the list.
  * The list is also where a failed read says so and offers to try again.
  */
 export function HomeRedirect() {
@@ -19,7 +19,7 @@ export function HomeRedirect() {
   useEffect(() => {
     if (cafes !== undefined) {
       const cafeId = onlyCafeId(cafes);
-      router.replace(cafeId === null ? '/cafes' : `/cafes/${cafeId}`);
+      router.replace(cafeId === null ? '/cafes' : `/cafes/${cafeId}/board`);
     } else if (isError) {
       router.replace('/cafes');
     }

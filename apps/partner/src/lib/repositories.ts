@@ -2,7 +2,7 @@ import 'client-only';
 
 import type { AuthGateway } from '@gog/data/auth';
 import type { CatalogRepository } from '@gog/data/catalog';
-import { createBrowserSessionClient, createServerClock } from '@gog/data/client';
+import { createBrowserSessionClient } from '@gog/data/client';
 import {
   createAuthGateway,
   createCatalogRepository,
@@ -10,6 +10,7 @@ import {
 } from '@gog/data/factory';
 import { createPartnerRepositories, type PartnerRepositories } from '@gog/data/partner';
 
+import { getClock } from './clock';
 import { env } from './env';
 
 export interface Repositories extends PartnerRepositories {
@@ -22,7 +23,7 @@ export interface Repositories extends PartnerRepositories {
 const SESSION_STORAGE_KEY = 'gog-partner-auth';
 
 function dataSource(): DataSourceOptions {
-  const clock = createServerClock();
+  const clock = getClock();
   if (env.data.source === 'fixtures') {
     return { source: 'fixtures', now: clock.now };
   }

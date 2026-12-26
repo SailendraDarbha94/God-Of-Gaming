@@ -16,7 +16,7 @@ import { useIsOperator, useMyCafes } from './queries';
 function CafeCard({ cafe }: { cafe: PartnerCafeSummary }) {
   return (
     <Link
-      href={`/cafes/${cafe.id}`}
+      href={`/cafes/${cafe.id}/board`}
       className="border-border bg-surface hover:border-muted block rounded-lg border p-4 transition-colors"
     >
       <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -41,12 +41,17 @@ function CafeCard({ cafe }: { cafe: PartnerCafeSummary }) {
   );
 }
 
-/** The founder's way to start a cafe; nobody else is offered it. */
-function NewCafeLink() {
+/** The founder's own pages; nobody else is offered them. */
+function OperatorLinks() {
   return useIsOperator().data === true ? (
-    <Link href="/ops/new-cafe" className="btn btn-secondary">
-      {copy.newCafe}
-    </Link>
+    <div className="flex flex-wrap gap-3">
+      <Link href="/ops" className="btn btn-secondary">
+        {copy.needsAttention}
+      </Link>
+      <Link href="/ops/new-cafe" className="btn btn-secondary">
+        {copy.newCafe}
+      </Link>
+    </div>
   ) : null;
 }
 
@@ -85,7 +90,7 @@ export function CafesScreen() {
     return (
       <EmptyState title={copy.noCafesTitle} message={copy.noCafes}>
         <CheckInvitations className="btn btn-primary" />
-        <NewCafeLink />
+        <OperatorLinks />
       </EmptyState>
     );
   }
@@ -94,7 +99,7 @@ export function CafesScreen() {
     <div className="page">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="page-title">{copy.title}</h1>
-        <NewCafeLink />
+        <OperatorLinks />
       </div>
       <div className="mt-6">
         {cafes.isError ? <Banner>{refreshErrorMessage(cafes.error)}</Banner> : null}
