@@ -21,6 +21,20 @@ This is the partner app's living specification. Milestone M0 of iteration 2 crea
 
 **M4, 26 December 2026: truthful inventory.** Built: on the board, a walk-in in two taps, the other blocks, extending, ending and cancelling them, cancelling an app booking with a reason, and stations out of service (also on `/cafes/[cafeId]/stations`); `/cafes/[cafeId]/settings`, with the app-bookings switch, the approval, the notice, the grace period and the closures; the suspension on the preview; "Cancelled by the cafe" on `/ops`; the walk-in in the smoke test. Check-in, no-show, moving a booking and "Needs attention" on the board are M5.
 
+**M6, 26 December 2026: photos.** Built: `/cafes/[cafeId]/photos`, where the operator takes or chooses photos, sees them made smaller, uploads them, orders them and removes them; "Add or change photos" on the listing leads there; `e2e/photos.spec.ts`.
+
+Decided while building M6, where this page was silent:
+
+- The navigation bar has no "Photos", because only the founder can open the page. An owner or staff who comes to its address reads that only the founder can change photos.
+- A photo is drawn again in the browser, at most 1,600 px on its longest side, and always goes up as a JPEG. That turns it upright, and leaves behind what the camera wrote into the file, the place it was taken included.
+- "Take a photo" and "Choose photos" are two buttons, because one input cannot be sure to offer both: `capture` opens the camera and nothing else, and what a phone offers without it differs.
+- Photos wait on the page until "Upload", so that what each shows can be typed first and a bad one left out. There is no way to change those words later, because the plan has no function for it: remove the photo and add it again.
+- They go up one after the other, and what is up is on the listing at once. When one fails, it and the rest wait for another try. After a lost connection the page says that this photo may have been added or not, and reads the list again.
+- Photos move with buttons, "Move up", "Move down" and "Make cover", not by dragging, so that a thumb and a keyboard can do it.
+- Removing deletes the row first and then the file. When the file cannot be deleted, the page says so, and the founder deletes it in the Supabase dashboard.
+
+Found while building M6: a browser other than Safari cannot open an iPhone's HEIC photos, and the page names the files it could not open. On an iPhone, "Choose photos" asks for JPEG, PNG and WebP, for which iOS is reported to convert them ([civiform#14780](https://github.com/civiform/civiform/pull/14780)); that has not been tried.
+
 **M5, 26 December 2026: the counter lifecycle.** Built, all on the board: "Check in", "No-show", "Move", "Add time" and "Complete" on a booking; "Needs attention"; "Move" next to the bookings that keep a station in service; the whole visit in the smoke test. An app booking can now be checked in and completed, so a cafe can pass its counter test and be approved for app bookings.
 
 Decided while building M5, where this page was silent or could not be followed to the letter:
@@ -134,7 +148,7 @@ Everything except `/terms`, `/privacy` and `robots.txt` lives in the `(app)` rou
 | `/cafes/[cafeId]/settings` | staff (switch off only), owner, operator | App bookings on or off with the gate's checklist, notice period, no-show grace period, closures (M4)                                                                                                                                                                                                                                                                                         |
 | `/cafes/[cafeId]/team`     | owner, operator                          | Members and pending invitations (below)                                                                                                                                                                                                                                                                                                                                                      |
 | `/cafes/[cafeId]/preview`  | staff (read), owner, operator            | The cafe as the public will see it, the publish checklist, the owner's acceptance, and publishing (below)                                                                                                                                                                                                                                                                                    |
-| `/cafes/[cafeId]/photos`   | operator                                 | M6: upload, reorder, remove                                                                                                                                                                                                                                                                                                                                                                  |
+| `/cafes/[cafeId]/photos`   | operator                                 | Take, choose, upload, order and remove photos (below)                                                                                                                                                                                                                                                                                                                                        |
 | `/ops`                     | operator                                 | Needs attention: unacknowledged app bookings older than 10 minutes at every cafe, and the cafes' cancellations of upcoming app bookings (below)                                                                                                                                                                                                                                              |
 | `/ops/new-cafe`            | operator                                 | A new draft cafe                                                                                                                                                                                                                                                                                                                                                                             |
 | `/terms`                   | everyone                                 | The partner terms, labelled draft with `PARTNER_TERMS_VERSION`, until counsel's text replaces them                                                                                                                                                                                                                                                                                           |
@@ -164,6 +178,7 @@ The screen staff keep open all shift. It reads once per poll: `counter.listBooki
 - **Games**: a checklist from `catalog.listGames()`, grouped by station kind, with a filter box.
 - **Stations** (owner, operator; staff see the page with only the out-of-service switch): a card per tier with kind, name, the hourly rate in rupees (converted to paise; the rule table's limits are shown), on a console also "Prices for more players" (2, 3 and 4 players, each what everyone on that console pays together; all empty for one price, ADR 0019), description, specs as key and value rows, and order; under it the stations with label, "Sold in the app" (the pledge), "Out of service" (M4), and Delete when the station has never been booked. "Add stations" takes labels one per line or a range ("PC-01 to PC-12"), and hints that numbering as on the floor, zero-padded, keeps the order right.
 - **Settings** (M4): the app bookings switch, with `appBookingsChecklist` shown when it cannot be turned on (for an owner before approval: "The founder approves app bookings after the test booking at your counter"); for an operator, "Approve app bookings" (disabled with `approvalChecklist` until the counter test has passed) and "Withdraw approval", which also switches them off; notice period (30 minutes to 24 hours, in 30-minute steps); no-show grace period (5 to 60 minutes, applying to bookings made from then on); closures, listed with Remove, and added as "Closed all day on <date>" (the day's opening window) or a custom range with an optional note.
+- **Photos** (operator, M6): "Take a photo" and "Choose photos"; under them the new ones, each with its preview, "What it shows" (optional, 140 characters) and "Leave out", and "Upload 3 photos"; then those on the listing, at most 12, in their order, the first marked "Cover", with "Move up", "Move down", "Make cover" and "Remove". The screen asks to leave out customers' faces.
 - **Team** (owner, operator): members with display name or "Member", the last four digits, role and joining date; pending invitations with the full number, role and expiry, with Revoke; an invite form (Indian mobile number, owner or staff). An owner sees Change role and Remove on staff rows and on their own row; another owner's row reads "Ask the founder to change or remove an owner". An operator sees both on every row. Anyone can leave a cafe from the account menu, except its last owner.
 
 ## Preview and publishing
@@ -205,7 +220,7 @@ The website's promise to cafes, "We set your page up and send you the link to ch
 
 ## Security headers
 
-`next.config.ts` sends, on every route: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: microphone=(), geolocation=(self)` (`self` for "Use my location"; and `camera=()` unless M6's photo input turns out to need it), `X-Robots-Tag: noindex, nofollow`, and a Content-Security-Policy: `default-src 'self'; script-src 'self' 'unsafe-inline'` (plus `'unsafe-eval'` in development only); `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: blob:` plus the Supabase origin, and `https://picsum.photos` on fixtures; `connect-src 'self'` plus the Supabase origin; `font-src 'self'`; `object-src 'none'`; `base-uri 'none'`; `form-action 'self'`; `frame-ancestors 'none'`. Nonces would need dynamic rendering, which this app avoids (`node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md`); Next's experimental hash-based CSP is the later way to drop `'unsafe-inline'` for scripts. The root layout's metadata also sets `robots: { index: false, follow: false }`.
+`next.config.ts` sends, on every route: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=(self)` (`self` for "Use my location"; "Take a photo" is a file input, which opens the phone's own camera, and `camera` is about `getUserMedia`), `X-Robots-Tag: noindex, nofollow`, and a Content-Security-Policy: `default-src 'self'; script-src 'self' 'unsafe-inline'` (plus `'unsafe-eval'` in development only); `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: blob:` plus the Supabase origin, and `https://picsum.photos` on fixtures; `connect-src 'self'` plus the Supabase origin; `font-src 'self'`; `object-src 'none'`; `base-uri 'none'`; `form-action 'self'`; `frame-ancestors 'none'`. Nonces would need dynamic rendering, which this app avoids (`node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md`); Next's experimental hash-based CSP is the later way to drop `'unsafe-inline'` for scripts. The root layout's metadata also sets `robots: { index: false, follow: false }`.
 
 ## Accessibility
 
@@ -224,7 +239,7 @@ apps/partner/
   playwright.config.ts    webServer: `next start -p 3101` over a fixtures build; Chromium only
   .env.example
   scripts/check-build-gate.sh   every rule of the build-time gate, case by case
-  e2e/                    operator.spec.ts, public-pages.spec.ts, smoke.spec.ts
+  e2e/                    operator.spec.ts, photos.spec.ts, public-pages.spec.ts, smoke.spec.ts
   src/
     app/
       layout.tsx          html, fonts (next/font), metadata (noindex), globals.css with tokens under @theme
@@ -252,6 +267,8 @@ apps/partner/
                           ServiceSwitch, AddStations, copy.ts
     features/settings/    queries.ts, closures.ts (+ test), SettingsScreen, AppBookingsSwitch, Approval, RulesForm,
                           Closures, copy.ts
+    features/photos/      queries.ts, photos.ts, copy.ts (+ tests), shrink.ts (draws a photo smaller), PhotosScreen,
+                          AddPhotos, ListedPhotos
     features/team/        queries.ts, members.ts (+ test), TeamScreen, Members, Invites, InviteForm, LeaveCafe, copy.ts
     features/preview/     queries.ts, PreviewScreen, PublicListing, Checklist, TermsAcceptance, PublishControls,
                           Suspension, copy.ts
@@ -264,13 +281,15 @@ apps/partner/
                           format.ts, local-time.ts (+ tests), numbers.ts
 ```
 
-`floor.ts` (each station's state from the bookings and `now`, and where a booking can move), `attention.ts` (which bookings nobody has settled), `blocks.ts` (the lengths on offer, and a block as it is typed), `upcoming.ts` (the bookings a change would have to wait for), `closures.ts`, `alerts.ts` (which bookings are new, when to sound, when to repeat), `search.ts`, `coordinates.ts` and `labels.ts` (expanding "PC-01 to PC-12") are pure and tested with Vitest. Screens compose hooks and components and hold no rules of their own.
+`floor.ts` (each station's state from the bookings and `now`, and where a booking can move), `attention.ts` (which bookings nobody has settled), `blocks.ts` (the lengths on offer, and a block as it is typed), `upcoming.ts` (the bookings a change would have to wait for), `closures.ts`, `photos.ts` (the size of an upload, a photo moved in the list), `alerts.ts` (which bookings are new, when to sound, when to repeat), `search.ts`, `coordinates.ts` and `labels.ts` (expanding "PC-01 to PC-12") are pure and tested with Vitest. Screens compose hooks and components and hold no rules of their own.
 
 ## The end-to-end tests
 
 They run in Chromium over a fixtures build: `NEXT_PUBLIC_GOG_DATA_SOURCE=fixtures pnpm --filter @gog/partner build`, then `pnpm --filter @gog/partner e2e`, after one `pnpm --filter @gog/partner exec playwright install chromium` per machine. CI runs them right after its fixtures build.
 
 `e2e/operator.spec.ts` (M2) is the milestone's acceptance at 360 px: the operator starts a draft cafe, sets its week, adds a tier and stations and invites the owner; the owner signs in, joins, opens the preview and accepts the terms; the operator publishes, and the cafe reads Listed with app bookings Off. It is one test, because the sample world lives in the page and a reload starts it again. `e2e/public-pages.spec.ts` checks the pages anyone can open.
+
+`e2e/photos.spec.ts` (M6), at 360 px too: the operator picks two photos of 4,000 by 3,000 pixels and a text file for the draft, sees them made smaller, uploads, reorders with the keyboard, sees the cover in the preview and removes one; an owner is not offered the page, and is turned away from it.
 
 `e2e/smoke.spec.ts` (M3 to M5) signs in as the staff persona (`+91 99999 00003`, code 123456); lands on Pixel Den's board; sees the sample unacknowledged booking in the banner, the tab's title and next on its station, and marks it seen; searches its code and finds it; puts a walk-in on a free PS5 Lounge station for one hour in two taps and sees the station in use (M4); checks the sample booking in, moves it to another station, where the one with the walk-in cannot be chosen, and completes it (M5); signs out. The page's clock is set to a Saturday evening, because the sample bookings are placed around it and the board shows the cafe's opening day.
 

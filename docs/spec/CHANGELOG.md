@@ -2,6 +2,22 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-26 — Iteration 2, M6: photos of a cafe
+
+The founder adds a cafe's photos from the phone in their hand, where it took the Supabase dashboard before.
+
+- `supabase/migrations/20261117122500_storage_cafe_images_writes.sql`, `…122600_cafe_image_functions.sql` — operators write to the `cafe-images` bucket, which gets a size and a type limit; `add_cafe_image`, `remove_cafe_image`, `reorder_cafe_images`. `supabase/tests/012_storage.sql` is new; pgTAP 001 has the grants.
+- `packages/domain` — four limits in `LISTING_RULES`, `validateCafeImage`.
+- `packages/data` — `addImage`, `removeImage` and `reorderImages` in both implementations, and their contract cases.
+- `apps/partner` — `/cafes/[cafeId]/photos`, the link to it on the listing, `e2e/photos.spec.ts`.
+- `docs/spec/02-domain-model.md`, `03-database.md`, `04-packages.md`, `09-partner-app.md`, `README.md` — the same; what was decided on the way is in `09-partner-app.md`, Status.
+- Differs from the plan (`iteration-2/03-database.md`): `remove_cafe_image` returns the photo's address and not nothing, because a draft's rows cannot be read, so the app could not know which file to delete.
+- Found, as the plan asked: a delete through the Storage API needs a select policy. Without one it answers with success and keeps the file, so operators get a third policy.
+- Settled: "Take a photo" does not need `camera` in `Permissions-Policy`, which is about `getUserMedia` ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Permissions-Policy/camera), read 26 December). A real phone has not confirmed it (`iteration-2/06-verification.md`).
+- Known limits: what a photo shows cannot be changed once it is up, only by removing the photo and adding it again. A connection lost between the file and its row can leave a file that no listing shows, and nothing cleans those up.
+- Evidence (26 December): all pgTAP files pass, 1,086 tests, 63 of them new; files 001 and 012 also pass on a plain Postgres 17 with the shim, where 14 of 012's tests are skipped for want of Storage. The contract suites pass on fixtures and against the pinned CLI's stack. `pnpm check` and the partner app's end-to-end tests pass. The page was then driven in Chromium at 390 by 844 against that stack, with drawn pictures of 4,032 by 3,024 pixels that held a location: they arrived as JPEGs of 1,600 by 1,200 and 1,200 by 1,600, the one stored on its side upright, with no camera data in them. A connection cut before the answer arrived, and a file that Storage would not delete, each gave the message meant for it; back online, the list showed the photo that had gone up after all.
+- Not done: nothing ran on a real phone, with a real camera or on a hosted project.
+
 ## 2026-12-26 — Iteration 2, M5: check-in, no-shows and completing a visit
 
 The visit itself: a squad arrives, changes stations, stays longer or never comes, and the player reads why a cafe cancelled.
