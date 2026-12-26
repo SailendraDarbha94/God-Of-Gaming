@@ -2,6 +2,17 @@
 
 Amendments to the iteration-1 specification and root tooling, applied after the review of 4 November 2026. Entries with severity blocker or important were applied; minors are listed under Deferred and were not applied. Each applied entry names the file, what changed, why, and the evidence. Nothing in the "review amendments" section touches `apps/`, `supabase/`, `packages/domain` or `packages/data`; two amendments that target `apps/*/package.json` are recorded under "Not applied in this step" with the exact change to make. The "review fixes" and "first CI run" sections do touch code and spec together.
 
+## 2026-12-26 — Iteration 2, M3: what the counter reads, in the database
+
+The first of M3's parts: a cafe can read its own bookings and say it has seen them, and the founder sees the ones nobody has.
+
+- `supabase/migrations/20261117121800_partner_bookings.sql` — `partner_bookings`, `acknowledge_bookings`, `operator_unacknowledged_bookings` and `operator_booker_phone`, with the names and contracts of the plan (`iteration-2/03-database.md`).
+- `supabase/tests/009_counter.sql`, `001_schema.sql` — the four functions, and their grants.
+- `packages/data/src/database.types.ts` — regenerated.
+- `docs/spec/03-database.md` — the functions and the test file.
+- Decided here: no list of ids at all is refused like a list that is too long, and so is a range with an open end, instead of quietly answering nothing.
+- Evidence (26 December, with the pinned CLI's stack in Docker): all ten pgTAP files pass, 624 tests, and fifteen deliberate breakages of the new functions each fail `009_counter.sql`.
+
 ## 2026-12-25 — Iteration 2, M2: team, preview and publishing in the partner app
 
 The last of M2's six parts: a cafe goes from a draft to listed, with its owner's agreement, in the partner app alone.
